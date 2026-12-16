@@ -1,0 +1,8 @@
+name = "daily-brief-bot"
+main = "worker.js"
+compatibility_date = "2025-06-01"
+workers_dev = true
+
+[vars]
+GITHUB_REPO = "subedisameer/daily-brief"
+GITHUB_WORKFLOW = "commands.yml"

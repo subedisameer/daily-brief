@@ -1,0 +1,341 @@
+{
+  "timezone": "Asia/Kathmandu",
+  "top_stories": 10,
+  "more_headlines": 8,
+  "max_per_feed": 25,
+  "editions": [
+    {
+      "id": "tech",
+      "title": "Technology Brief",
+      "sections": [
+        {
+          "title": "AI & Machine Learning",
+          "top_stories": 8,
+          "more_headlines": 6,
+          "feeds": [
+            {
+              "name": "VentureBeat AI",
+              "url": "https://venturebeat.com/category/ai/feed/"
+            },
+            {
+              "name": "The Verge AI",
+              "url": "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml"
+            },
+            {
+              "name": "Ars Technica AI",
+              "url": "https://arstechnica.com/ai/feed/"
+            },
+            {
+              "name": "Hugging Face Blog",
+              "url": "https://huggingface.co/blog/feed.xml"
+            },
+            {
+              "name": "OpenAI News",
+              "url": "https://openai.com/news/rss.xml"
+            }
+          ]
+        },
+        {
+          "title": "Electronics, Chips & Robotics",
+          "top_stories": 8,
+          "more_headlines": 6,
+          "feeds": [
+            {
+              "name": "IEEE Spectrum",
+              "url": "https://spectrum.ieee.org/feeds/feed.rss"
+            },
+            {
+              "name": "EE Times",
+              "url": "https://www.eetimes.com/feed/"
+            },
+            {
+              "name": "Hackaday",
+              "url": "https://hackaday.com/blog/feed/"
+            },
+            {
+              "name": "Electronic Design",
+              "url": "https://www.electronicdesign.com/rss"
+            },
+            {
+              "name": "All About Circuits",
+              "url": "https://www.allaboutcircuits.com/rss/"
+            },
+            {
+              "name": "The Robot Report",
+              "url": "https://www.therobotreport.com/feed/"
+            },
+            {
+              "name": "TechXplore Robotics",
+              "url": "https://techxplore.com/rss-feed/robotics-news/"
+            },
+            {
+              "name": "Tom's Hardware",
+              "url": "https://www.tomshardware.com/feeds/all"
+            }
+          ]
+        },
+        {
+          "title": "IT, Software & Security",
+          "top_stories": 8,
+          "more_headlines": 6,
+          "feeds": [
+            {
+              "name": "The Register",
+              "url": "https://www.theregister.com/headlines.atom"
+            },
+            {
+              "name": "Ars Technica",
+              "url": "https://feeds.arstechnica.com/arstechnica/index"
+            },
+            {
+              "name": "BleepingComputer",
+              "url": "https://www.bleepingcomputer.com/feed/"
+            },
+            {
+              "name": "InfoQ",
+              "url": "https://feed.infoq.com/"
+            },
+            {
+              "name": "GitHub Blog",
+              "url": "https://github.blog/feed/"
+            },
+            {
+              "name": "Hacker News (best)",
+              "url": "https://hnrss.org/best",
+              "summary": false
+            }
+          ]
+        },
+        {
+          "title": "General Tech",
+          "top_stories": 6,
+          "more_headlines": 6,
+          "feeds": [
+            {
+              "name": "The Verge",
+              "url": "https://www.theverge.com/rss/index.xml"
+            },
+            {
+              "name": "Wired",
+              "url": "https://www.wired.com/feed/rss"
+            },
+            {
+              "name": "MIT Technology Review",
+              "url": "https://www.technologyreview.com/feed/"
+            },
+            {
+              "name": "Engadget",
+              "url": "https://www.engadget.com/rss.xml"
+            },
+            {
+              "name": "BBC Technology",
+              "url": "https://feeds.bbci.co.uk/news/technology/rss.xml"
+            },
+            {
+              "name": "The Guardian Technology",
+              "url": "https://www.theguardian.com/technology/rss"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "business-startups",
+      "title": "Business, Finance & Startups Brief",
+      "sections": [
+        {
+          "title": "Business & Markets",
+          "top_stories": 12,
+          "more_headlines": 10,
+          "feeds": [
+            {
+              "name": "BBC Business",
+              "url": "https://feeds.bbci.co.uk/news/business/rss.xml"
+            },
+            {
+              "name": "The Guardian Business",
+              "url": "https://www.theguardian.com/business/rss"
+            },
+            {
+              "name": "NPR Business",
+              "url": "https://feeds.npr.org/1006/rss.xml"
+            },
+            {
+              "name": "CNBC Top News",
+              "url": "https://www.cnbc.com/id/100003114/device/rss/rss.html"
+            },
+            {
+              "name": "CNBC Finance",
+              "url": "https://www.cnbc.com/id/10000664/device/rss/rss.html"
+            },
+            {
+              "name": "MarketWatch",
+              "url": "https://feeds.content.dowjones.io/public/rss/mw_topstories"
+            },
+            {
+              "name": "Yahoo Finance",
+              "url": "https://finance.yahoo.com/news/rssindex"
+            }
+          ]
+        },
+        {
+          "title": "Startups & Venture",
+          "top_stories": 10,
+          "more_headlines": 8,
+          "feeds": [
+            {
+              "name": "TechCrunch Startups",
+              "url": "https://techcrunch.com/category/startups/feed/"
+            },
+            {
+              "name": "Crunchbase News",
+              "url": "https://news.crunchbase.com/feed/"
+            },
+            {
+              "name": "Sifted",
+              "url": "https://sifted.eu/feed"
+            },
+            {
+              "name": "Inc42 (South Asia)",
+              "url": "https://inc42.com/feed/"
+            },
+            {
+              "name": "Show HN",
+              "url": "https://hnrss.org/show",
+              "summary": false,
+              "max_items": 5
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "economy-world",
+      "title": "Economy & World Brief",
+      "sections": [
+        {
+          "title": "Economy & Policy",
+          "top_stories": 10,
+          "more_headlines": 8,
+          "feeds": [
+            {
+              "name": "The Guardian Economics",
+              "url": "https://www.theguardian.com/business/economics/rss"
+            },
+            {
+              "name": "NPR Economy",
+              "url": "https://feeds.npr.org/1017/rss.xml"
+            },
+            {
+              "name": "US Federal Reserve",
+              "url": "https://www.federalreserve.gov/feeds/press_all.xml"
+            },
+            {
+              "name": "European Central Bank",
+              "url": "https://www.ecb.europa.eu/rss/press.html"
+            },
+            {
+              "name": "Bank of England",
+              "url": "https://www.bankofengland.co.uk/rss/news"
+            }
+          ]
+        },
+        {
+          "title": "Global events: G20, G7, IMF & summits",
+          "top_stories": 6,
+          "more_headlines": 4,
+          "feeds": [
+            {
+              "name": "Google News: G20 & G7",
+              "url": "https://news.google.com/rss/search?hl=en-US&gl=US&ceid=US:en&q=G20+OR+%22G-20%22+OR+G7+OR+%22G-7%22+when:1d",
+              "summary": false,
+              "split_source": true,
+              "max_items": 30
+            },
+            {
+              "name": "Google News: IMF, World Bank, BRICS, OPEC, Davos",
+              "url": "https://news.google.com/rss/search?hl=en-US&gl=US&ceid=US:en&q=IMF+OR+%22World+Bank%22+OR+BRICS+OR+OPEC+OR+Davos+OR+WTO+when:1d",
+              "summary": false,
+              "split_source": true,
+              "max_items": 30
+            }
+          ]
+        },
+        {
+          "title": "The Economist & Economic Times",
+          "top_stories": 6,
+          "more_headlines": 6,
+          "feeds": [
+            {
+              "name": "The Economist: The world this week",
+              "url": "https://www.economist.com/the-world-this-week/rss.xml",
+              "weight": 1
+            },
+            {
+              "name": "The Economist: Leaders",
+              "url": "https://www.economist.com/leaders/rss.xml",
+              "weight": 1
+            },
+            {
+              "name": "The Economist: Finance & Economics",
+              "url": "https://www.economist.com/finance-and-economics/rss.xml",
+              "weight": 1
+            },
+            {
+              "name": "The Economist: Business",
+              "url": "https://www.economist.com/business/rss.xml",
+              "weight": 1
+            },
+            {
+              "name": "Economic Times: Top stories",
+              "url": "https://economictimes.indiatimes.com/rssfeedstopstories.cms",
+              "max_items": 15
+            },
+            {
+              "name": "Economic Times: Economy",
+              "url": "https://economictimes.indiatimes.com/news/economy/rssfeeds/1373380680.cms",
+              "max_items": 15
+            },
+            {
+              "name": "Economic Times: Markets",
+              "url": "https://economictimes.indiatimes.com/markets/rssfeeds/1977021501.cms",
+              "max_items": 15
+            }
+          ]
+        },
+        {
+          "title": "Geopolitics (short)",
+          "top_stories": 4,
+          "more_headlines": 0,
+          "feeds": [
+            {
+              "name": "BBC World",
+              "url": "https://feeds.bbci.co.uk/news/world/rss.xml",
+              "max_items": 6
+            },
+            {
+              "name": "The Guardian World",
+              "url": "https://www.theguardian.com/world/rss",
+              "max_items": 6
+            },
+            {
+              "name": "Al Jazeera",
+              "url": "https://www.aljazeera.com/xml/rss/all.xml",
+              "max_items": 6
+            },
+            {
+              "name": "NPR World",
+              "url": "https://feeds.npr.org/1004/rss.xml",
+              "max_items": 6
+            },
+            {
+              "name": "UN News",
+              "url": "https://news.un.org/feed/subscribe/en/news/all/rss.xml",
+              "max_items": 6
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

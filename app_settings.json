@@ -1,0 +1,332 @@
+{
+  "_help": "Defaults for the Daily Brief desktop app. Change them in the app (Settings) rather than here; your own changes are kept in %APPDATA%\\DailyBrief\\state.json.",
+  "hours": 24,
+  "refresh_minutes": 60,
+  "port": 8765,
+  "ai_model": "",
+  "interests": [
+    {
+      "label": "Summits",
+      "weight": 3,
+      "words": [
+        "G20",
+        "G-20",
+        "G7",
+        "G-7",
+        "BRICS",
+        "summit",
+        "Davos",
+        "World Economic Forum",
+        "OPEC",
+        "WTO",
+        "IMF",
+        "World Bank",
+        "Jackson Hole",
+        "COP30",
+        "COP31"
+      ]
+    },
+    {
+      "label": "Rates",
+      "weight": 3,
+      "words": [
+        "money market",
+        "treasury",
+        "treasuries",
+        "bond yield",
+        "yields",
+        "interest rate",
+        "interest rates",
+        "rate cut",
+        "rate cuts",
+        "rate hike",
+        "federal reserve",
+        "the fed",
+        "fed's",
+        "central bank",
+        "repo",
+        "liquidity",
+        "monetary policy",
+        "ECB",
+        "Bank of England",
+        "RBI",
+        "Nepal Rastra Bank"
+      ]
+    },
+    {
+      "label": "Markets",
+      "weight": 2,
+      "words": [
+        "stocks",
+        "stock market",
+        "shares",
+        "wall street",
+        "S&P 500",
+        "nasdaq",
+        "dow",
+        "sensex",
+        "nifty",
+        "bond",
+        "bonds",
+        "dollar",
+        "currency",
+        "gold",
+        "oil",
+        "brent",
+        "bitcoin",
+        "crypto",
+        "IPO",
+        "sell-off",
+        "rally"
+      ]
+    },
+    {
+      "label": "Earnings",
+      "weight": 2,
+      "words": [
+        "earnings",
+        "revenue",
+        "profit",
+        "quarterly",
+        "guidance",
+        "acquisition",
+        "acquire",
+        "acquires",
+        "merger",
+        "takeover",
+        "buyout",
+        "layoffs",
+        "valuation"
+      ]
+    },
+    {
+      "label": "Economy",
+      "weight": 2,
+      "words": [
+        "inflation",
+        "GDP",
+        "recession",
+        "jobs report",
+        "unemployment",
+        "payrolls",
+        "CPI",
+        "tariff",
+        "tariffs",
+        "trade deal",
+        "trade war",
+        "IMF",
+        "World Bank",
+        "debt",
+        "deficit"
+      ]
+    },
+    {
+      "label": "Startups",
+      "weight": 2,
+      "words": [
+        "startup",
+        "startups",
+        "funding",
+        "raises",
+        "raised",
+        "series a",
+        "series b",
+        "series c",
+        "seed round",
+        "venture",
+        "unicorn",
+        "VC"
+      ]
+    },
+    {
+      "label": "AI",
+      "weight": 2,
+      "words": [
+        "AI",
+        "artificial intelligence",
+        "LLM",
+        "open-source model",
+        "open-weight",
+        "agents",
+        "coding agent",
+        "OpenAI",
+        "Anthropic",
+        "Claude",
+        "Gemini",
+        "DeepSeek",
+        "Llama",
+        "Qwen",
+        "Mistral",
+        "Hugging Face",
+        "GPT"
+      ]
+    },
+    {
+      "label": "Chips",
+      "weight": 2,
+      "words": [
+        "chip",
+        "chips",
+        "semiconductor",
+        "semiconductors",
+        "Nvidia",
+        "TSMC",
+        "Intel",
+        "AMD",
+        "Qualcomm",
+        "GPU",
+        "processor",
+        "FPGA",
+        "microcontroller",
+        "PCB",
+        "electronics"
+      ]
+    },
+    {
+      "label": "Robotics",
+      "weight": 2,
+      "words": [
+        "robot",
+        "robots",
+        "robotics",
+        "humanoid",
+        "drone",
+        "drones",
+        "autonomous",
+        "self-driving",
+        "actuator"
+      ]
+    },
+    {
+      "label": "Quantum",
+      "weight": 2,
+      "words": [
+        "quantum",
+        "qubit",
+        "qubits",
+        "encryption",
+        "cryptography",
+        "post-quantum"
+      ]
+    },
+    {
+      "label": "Security",
+      "weight": 1,
+      "words": [
+        "vulnerability",
+        "breach",
+        "ransomware",
+        "hack",
+        "hacked",
+        "zero-day",
+        "malware",
+        "CVE",
+        "exploit"
+      ]
+    },
+    {
+      "label": "South Asia",
+      "weight": 1.5,
+      "words": [
+        "Nepal",
+        "India",
+        "Indian",
+        "Kathmandu",
+        "Bangladesh",
+        "Pakistan",
+        "Sri Lanka",
+        "South Asia"
+      ]
+    },
+    {
+      "label": "Physics & Math",
+      "weight": 1,
+      "words": [
+        "physics",
+        "physicist",
+        "mathematics",
+        "mathematician",
+        "theorem",
+        "proof",
+        "fusion",
+        "particle"
+      ]
+    }
+  ],
+  "muted": [
+    "deals",
+    "deal of the day",
+    "% off",
+    "discount",
+    "coupon",
+    "promo code",
+    "black friday",
+    "cyber monday",
+    "prime day",
+    "gift guide",
+    "gift ideas",
+    "where to buy",
+    "how to watch",
+    "how to stream",
+    "live stream",
+    "where to watch",
+    "review:",
+    "hands-on",
+    "unboxing",
+    "giveaway",
+    "sponsored",
+    "advertorial",
+    "horoscope",
+    "wordle",
+    "crossword",
+    "connections hint",
+    "quiz",
+    "recipe",
+    "celebrity",
+    "kardashian",
+    "royal family",
+    "red carpet",
+    "re:^(the )?\\d+ best ",
+    "re:^best .+ (for|to buy|of 20\\d\\d)",
+    "re:\\b(today'?s|this week'?s) (deals|nyt)"
+  ],
+  "markets": [
+    {
+      "symbol": "^GSPC",
+      "name": "S&P 500"
+    },
+    {
+      "symbol": "^IXIC",
+      "name": "Nasdaq"
+    },
+    {
+      "symbol": "^NSEI",
+      "name": "Nifty 50"
+    },
+    {
+      "symbol": "^TNX",
+      "name": "US 10Y yield",
+      "suffix": "%"
+    },
+    {
+      "symbol": "DX-Y.NYB",
+      "name": "Dollar index"
+    },
+    {
+      "symbol": "GC=F",
+      "name": "Gold"
+    },
+    {
+      "symbol": "BZ=F",
+      "name": "Brent oil"
+    },
+    {
+      "symbol": "BTC-USD",
+      "name": "Bitcoin"
+    },
+    {
+      "symbol": "INR=X",
+      "name": "USD/INR"
+    }
+  ]
+}

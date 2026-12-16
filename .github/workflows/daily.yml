@@ -1,0 +1,50 @@
+name: Daily brief
+
+on:
+  # The daily 07:00 post is switched off: news now comes on demand with /brief (commands.yml).
+  # To turn the daily PDFs back on, remove the "#" from the two lines below.
+  # schedule:
+  #   - cron: "15 1 * * *"   # 01:15 UTC = 07:00 in Nepal
+  workflow_dispatch: {}   # lets you press "Run workflow" to build the PDFs by hand
+
+permissions:
+  contents: write         # needed to save the PDFs back into the repo
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get install -y fonts-dejavu-core
+          pip install -r requirements.txt
+
+      - name: Build briefs
+        env:
+          # Telegram delivery (recommended): add these two as repository secrets.
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          # Optional: add these as repository secrets to get the PDFs by email too.
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM }}
+        run: python daily_brief.py --config sources.json --out briefs --telegram --email
+
+      - name: Save PDFs to the repo
+        if: always()
+        run: |
+          git config user.name "daily-brief-bot"
+          git config user.email "daily-brief-bot@users.noreply.github.com"
+          git add briefs
+          git commit -m "Briefs for $(date -u +%F)" || echo "Nothing to commit"
+          git push

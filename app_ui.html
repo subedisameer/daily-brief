@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daily Brief</title>
+<link rel="icon" href="/favicon.ico">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%227%22 fill=%22%231f4f8a%22/%3E%3Cpath d=%22M8 10h16M8 16h16M8 22h10%22 stroke=%22white%22 stroke-width=%223%22 stroke-linecap=%22round%22/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #f4f5f7; --panel: #ffffff; --ink: #16202c; --muted: #5d6875; --faint: #8b95a1;
+    --line: #e3e6ea; --accent: #1f4f8a; --accent-soft: #e7eef8; --up: #137a3f; --down: #b3261e;
+    --chip: #eef0f3; --hot: #8a4b00; --hot-soft: #fdf0dc; --shadow: 0 1px 2px rgba(16, 24, 40, .06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12161b; --panel: #1a2027; --ink: #e6e9ed; --muted: #a2acb7; --faint: #75808c;
+      --line: #2a323b; --accent: #7fb0ec; --accent-soft: #1f2d3d; --up: #4cc27f; --down: #ff7b72;
+      --chip: #252d36; --hot: #f0b45c; --hot-soft: #33281a; --shadow: none;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { font: 15px/1.5 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; background: var(--bg); color: var(--ink);
+         display: grid; grid-template-columns: 230px 1fr; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+
+  /* Sidebar */
+  nav { background: var(--panel); border-right: 1px solid var(--line); padding: 18px 12px; display: flex; flex-direction: column;
+        gap: 2px; height: 100vh; position: sticky; top: 0; overflow-y: auto; }
+  .brand { font-weight: 700; font-size: 18px; padding: 0 10px 2px; letter-spacing: -.01em; display: flex; align-items: center; gap: 9px; }
+  .brand img { width: 26px; height: 26px; }
+  .brand-sub { color: var(--faint); font-size: 12px; padding: 0 10px 14px; }
+  .nav-item { display: flex; justify-content: space-between; align-items: center; border: 0; background: none; text-align: left;
+              padding: 8px 10px; border-radius: 8px; color: var(--ink); width: 100%; }
+  .nav-item:hover { background: var(--chip); }
+  .nav-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .count { font-size: 12px; color: var(--muted); background: var(--chip); border-radius: 10px; padding: 0 7px; min-width: 22px; text-align: center; }
+  .nav-item.active .count { background: var(--panel); color: var(--accent); }
+  .nav-sep { height: 1px; background: var(--line); margin: 10px 6px; }
+  .nav-foot { margin-top: auto; display: flex; flex-direction: column; gap: 2px; }
+
+  /* Main */
+  main { min-width: 0; padding: 22px 34px 60px; max-width: 980px; }
+  header { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: flex-end; justify-content: space-between; margin-bottom: 14px; }
+  h1 { font-size: 24px; margin: 0; letter-spacing: -.01em; }
+  .meta-line { color: var(--muted); font-size: 13px; }
+  .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .controls input[type=search] { width: 220px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  .btn { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 6px 12px; }
+  .btn:hover { border-color: var(--accent); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  @media (prefers-color-scheme: dark) { .btn.primary { color: #0d1620; } }
+  .btn:disabled { opacity: .55; cursor: default; }
+  select.btn { padding: 6px 8px; }
+  label.toggle { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 13px; cursor: pointer; }
+
+  /* Markets */
+  .markets { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 16px; scrollbar-width: thin; }
+  .mkt { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 7px 12px; white-space: nowrap; box-shadow: var(--shadow); }
+  .mkt .n { font-size: 12px; color: var(--muted); }
+  .mkt .v { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .up { color: var(--up); } .down { color: var(--down); }
+
+  /* Notes and panels */
+  .note { color: var(--muted); font-size: 13px; margin: 4px 0 14px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; margin-bottom: 16px; box-shadow: var(--shadow); }
+  .ai-panel h3 { margin: 0 0 4px; font-size: 15px; }
+  .ai-panel ul { margin: 8px 0 4px; padding-left: 20px; }
+  .ai-panel li { margin: 5px 0; }
+  .ai-panel .ref { font-size: 12px; text-decoration: none; color: var(--accent); margin-left: 2px; }
+  .banner { padding: 40px; text-align: center; color: var(--muted); }
+
+  /* Sections and cards */
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 26px 0 10px; display: flex; gap: 10px; align-items: center; }
+  h2::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 13px 18px 11px; margin-bottom: 10px;
+          box-shadow: var(--shadow); transition: opacity .15s; }
+  .card.read { opacity: .55; }
+  .card.read:hover { opacity: .9; }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 4px; }
+  .chip { font-size: 11.5px; padding: 1px 8px; border-radius: 10px; background: var(--chip); color: var(--muted); font-weight: 500; }
+  .chip.multi { background: var(--hot-soft); color: var(--hot); font-weight: 600; }
+  .chip.fund { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .chip.sec { background: none; border: 1px solid var(--line); }
+  .title { font-size: 17px; font-weight: 600; line-height: 1.35; color: var(--ink); text-decoration: none; display: block; }
+  .title:hover { color: var(--accent); text-decoration: underline; }
+  .sum { margin: 5px 0 0; color: var(--muted); font-size: 14px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 7px; font-size: 12.5px; color: var(--faint); flex-wrap: wrap; }
+  .row a { color: var(--muted); }
+  .acts { display: flex; gap: 4px; }
+  .act { border: 0; background: none; color: var(--faint); padding: 2px 7px; border-radius: 6px; font-size: 12.5px; }
+  .act:hover { background: var(--chip); color: var(--ink); }
+  .act.on { color: var(--accent); font-weight: 600; }
+  .more-list { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 4px 0; }
+  .more-item { display: flex; gap: 10px; padding: 7px 16px; align-items: baseline; border-top: 1px solid var(--line); }
+  .more-item:first-child { border-top: 0; }
+  .more-item.read { opacity: .55; }
+  .more-item a { color: var(--ink); text-decoration: none; flex: 1; }
+  .more-item a:hover { color: var(--accent); text-decoration: underline; }
+  .more-item .src { color: var(--faint); font-size: 12.5px; white-space: nowrap; }
+  .health li { font-size: 13px; color: var(--muted); }
+
+  /* Settings */
+  dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--ink); width: min(760px, 92vw); padding: 0; }
+  dialog::backdrop { background: rgba(10, 14, 20, .45); }
+  .dlg { padding: 20px 24px; }
+  .dlg h3 { margin: 0 0 4px; }
+  .dlg label { display: block; font-weight: 600; margin: 14px 0 4px; }
+  .dlg .hint { font-weight: 400; color: var(--muted); font-size: 12.5px; }
+  .dlg textarea { width: 100%; min-height: 150px; border: 1px solid var(--line); border-radius: 8px; padding: 8px; background: var(--bg); font: 13px/1.45 Consolas, ui-monospace, monospace; }
+  .dlg input, .dlg select { border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; background: var(--bg); }
+  .dlg .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .dlg .foot { display: flex; justify-content: space-between; gap: 8px; margin-top: 18px; }
+  .err { color: var(--down); font-size: 13px; }
+  kbd { font: 11px Consolas, monospace; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+</style>
+</head>
+<body>
+<nav id="nav"></nav>
+<main>
+  <header>
+    <div>
+      <h1 id="view-title">Top today</h1>
+      <div class="meta-line" id="meta-line">Loading…</div>
+    </div>
+    <div class="controls">
+      <input type="search" id="search" placeholder="Search stories  ( / )">
+      <label class="toggle"><input type="checkbox" id="hide-read"> Hide read</label>
+      <button class="btn" id="mark-all">Mark all read</button>
+      <button class="btn primary" id="refresh">Refresh</button>
+    </div>
+  </header>
+  <div class="markets" id="markets"></div>
+  <div id="content"><div class="banner">Loading your brief…</div></div>
+</main>
+
+<dialog id="settings">
+  <form method="dialog" class="dlg" id="settings-form">
+    <h3>Settings</h3>
+    <div class="hint">Changes re-rank your stories straight away. Nothing is deleted: muted stories go to "Filtered out".</div>
+    <label>Your interests <span class="hint">One group per line: <code>Label (weight): word, word, …</code>. Matching stories rank higher and get the label as a tag. Weight 1 to 3.</span></label>
+    <textarea id="set-interests" spellcheck="false"></textarea>
+    <label>Muted words <span class="hint">One per line. A headline containing one is moved to "Filtered out". Start a line with <code>re:</code> for a regular expression.</span></label>
+    <textarea id="set-muted" spellcheck="false" style="min-height:110px"></textarea>
+    <div class="grid">
+      <div><label>Look back</label><select id="set-hours"><option value="12">12 hours</option><option value="24">24 hours</option><option value="48">48 hours</option><option value="72">72 hours</option></select></div>
+      <div><label>Auto refresh every</label><select id="set-refresh"><option value="30">30 minutes</option><option value="60">1 hour</option><option value="120">2 hours</option><option value="240">4 hours</option></select></div>
+      <div><label>Local AI model <span class="hint">(Ollama)</span></label><select id="set-model"></select></div>
+    </div>
+    <div class="err" id="set-err"></div>
+    <div class="foot">
+      <button class="btn" type="button" id="set-reset">Restore defaults</button>
+      <span><button class="btn" value="cancel">Cancel</button> <button class="btn primary" id="set-save" value="save">Save</button></span>
+    </div>
+  </form>
+</dialog>
+
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const safeUrl = (u) => /^https?:\/\//i.test(u || "") ? u : "#";
+
+let data = null, view = localStorage.getItem("view") || "top", ai = { available: false, models: [] };
+let readSet = new Set(), savedMap = new Map(), aiText = null, aiStories = [], aiBusy = false;
+$("#hide-read").checked = localStorage.getItem("hideRead") === "1";
+
+async function api(path, body) {
+  const opt = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json", "X-Daily-Brief": "1" }, body: JSON.stringify(body) };
+  const r = await fetch(path, opt);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+
+// ---------- time helpers
+function ago(iso) {
+  const m = Math.max(0, Math.round((Date.now() - new Date(iso)) / 60000));
+  if (m < 60) return m + " min ago";
+  const h = Math.round(m / 60);
+  return h < 48 ? h + "h ago" : Math.round(h / 24) + "d ago";
+}
+function clock(iso) {
+  try { return new Intl.DateTimeFormat(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit", timeZone: data.timezone }).format(new Date(iso)); }
+  catch { return new Date(iso).toLocaleString(); }
+}
+
+// ---------- data
+async function load() {
+  try { data = await api("/api/brief"); }
+  catch (e) { $("#content").innerHTML = `<div class="banner">Could not reach the app (${esc(e.message)}). Is it still running?</div>`; return; }
+  if (!data.empty) {
+    readSet = new Set(data.read);
+    savedMap = new Map(data.saved.map((s) => [s.id, s]));
+  }
+  render();
+  if (data.busy || data.empty) setTimeout(load, 3000);
+}
+
+function allStories() {
+  const out = [];
+  for (const sec of data.sections) out.push(...sec.stories);
+  return out;
+}
+function storiesFor(v) {
+  if (v === "top") return data.top;
+  if (v === "saved") return [...savedMap.values()];
+  if (v === "noise") return data.noise;
+  if (v === "health") return [];
+  return data.sections.filter((s) => s.edition === v).flatMap((s) => s.stories);
+}
+const unread = (list) => list.filter((s) => !readSet.has(s.id)).length;
+
+// ---------- render
+function renderNav() {
+  const items = [["top", "★  Top today"]];
+  if (data && !data.empty) for (const e of data.editions) items.push([e.id, shortName(e.title)]);
+  let html = `<div class="brand"><img src="/icon.png" alt="">Daily Brief</div><div class="brand-sub">Only what matters, past ${data?.hours ?? 24}h</div>`;
+  for (const [id, label] of items) {
+    const n = data && !data.empty ? unread(storiesFor(id)) : "";
+    html += `<button class="nav-item ${view === id ? "active" : ""}" data-view="${esc(id)}"><span>${esc(label)}</span><span class="count">${n}</span></button>`;
+  }
+  html += `<div class="nav-sep"></div>`;
+  const extra = [["saved", "Saved for later", savedMap.size], ["noise", "Filtered out", data?.noise?.length ?? ""],
+                 ["health", "Sources", data && !data.empty ? `${data.feeds_ok}/${data.feeds_total}` : ""]];
+  for (const [id, label, n] of extra)
+    html += `<button class="nav-item ${view === id ? "active" : ""}" data-view="${id}"><span>${label}</span><span class="count">${n}</span></button>`;
+  html += `<div class="nav-foot"><button class="nav-item" id="open-settings"><span>Settings</span></button>
+           <button class="nav-item" id="quit"><span>Quit</span></button></div>`;
+  $("#nav").innerHTML = html;
+}
+function shortName(t) { return t.replace(/\s*Brief$/i, ""); }
+
+function chipsHtml(s, showSection) {
+  let h = "";
+  if (s.outlets > 1) h += `<span class="chip multi" title="Independent outlets reporting this">${s.outlets} outlets</span>`;
+  if (s.funding) h += `<span class="chip fund">Raised ${esc(s.funding)}</span>`;
+  for (const t of s.tags || []) h += `<span class="chip">${esc(t)}</span>`;
+  if (showSection && s.section) h += `<span class="chip sec">${esc(s.section)}</span>`;
+  if (s.noise) h += `<span class="chip">muted: ${esc(s.noise)}</span>`;
+  return h ? `<div class="chips">${h}</div>` : "";
+}
+
+function card(s, showSection) {
+  const read = readSet.has(s.id), saved = savedMap.has(s.id);
+  const also = (s.also || []).map((a) => `<a href="${esc(safeUrl(a.link))}" data-open="${esc(s.id)}">${esc(a.source)}</a>`).join(", ");
+  return `<article class="card ${read ? "read" : ""}" data-id="${esc(s.id)}">
+    ${chipsHtml(s, showSection)}
+    <a class="title" href="${esc(safeUrl(s.link))}" data-open="${esc(s.id)}">${esc(s.title)}</a>
+    ${s.summary ? `<p class="sum">${esc(s.summary)}</p>` : ""}
+    <div class="row"><span>${esc(s.source)} · ${s.published ? `<span title="${esc(clock(s.published))}">${ago(s.published)}</span>` : ""}${also ? ` · Also: ${also}` : ""}</span>
+      <span class="acts">
+        <button class="act ${saved ? "on" : ""}" data-act="save" data-id="${esc(s.id)}">${saved ? "★ Saved" : "☆ Save"}</button>
+        <button class="act" data-act="${read ? "unread" : "read"}" data-id="${esc(s.id)}">${read ? "Mark unread" : "Mark read"}</button>
+        ${view === "noise" ? "" : `<button class="act" data-act="hide" data-id="${esc(s.id)}" title="Hide this story">Hide</button>`}
+      </span></div>
+  </article>`;
+}
+
+function moreItem(s) {
+  return `<div class="more-item ${readSet.has(s.id) ? "read" : ""}"><a href="${esc(safeUrl(s.link))}" data-open="${esc(s.id)}">${esc(s.title)}</a>
+          <span class="src">${s.outlets > 1 ? s.outlets + " outlets · " : ""}${esc(s.source)} · ${ago(s.published)}</span></div>`;
+}
+
+function visible(list) {
+  const q = $("#search").value.trim().toLowerCase();
+  return list.filter((s) => (!$("#hide-read").checked || !readSet.has(s.id) || view === "saved") &&
+    (!q || (s.title + " " + (s.summary || "") + " " + s.source + " " + (s.tags || []).join(" ")).toLowerCase().includes(q)));
+}
+
+function render() {
+  renderNav();
+  const titles = { top: "Top today", saved: "Saved for later", noise: "Filtered out", health: "Sources" };
+  if (!data || data.empty) {
+    $("#view-title").textContent = "Daily Brief";
+    $("#meta-line").textContent = "First run: fetching news from all sources…";
+    $("#content").innerHTML = `<div class="banner">Fetching the last ${data?.hours ?? 24} hours of news from every source. The first time takes about half a minute.</div>`;
+    return;
+  }
+  const ed = data.editions.find((e) => e.id === view);
+  if (!ed && !titles[view]) view = "top";
+  $("#view-title").textContent = ed ? ed.title : titles[view];
+  $("#meta-line").innerHTML = `Past ${data.hours} hours · updated ${data.age_minutes < 1 ? "just now" : ago(data.fetched)} (${esc(clock(data.fetched))}) · ${data.feeds_ok} of ${data.feeds_total} sources responded${data.busy ? " · <b>refreshing…</b>" : ""}`;
+  $("#refresh").disabled = data.busy;
+  $("#refresh").textContent = data.busy ? "Refreshing…" : "Refresh";
+
+  const q = $("#search").value.trim();
+  let html = "";
+  if (q) {
+    const pool = [...allStories(), ...data.noise];
+    const hits = visible(pool).sort((a, b) => b.score - a.score);
+    html = `<p class="note">${hits.length} stories match "${esc(q)}" across all briefs.</p>` + hits.map((s) => card(s, true)).join("");
+  } else if (view === "top") {
+    html += `<p class="note">The most important stories across all your briefs, ranked by how many independent outlets reported them, your interests, and recency. Headlines and excerpts are the publishers' own words.</p>`;
+    html += aiPanel();
+    const list = visible(data.top);
+    html += list.length ? list.map((s) => card(s, true)).join("") : `<div class="banner">You're all caught up.</div>`;
+  } else if (ed) {
+    for (const sec of data.sections.filter((s) => s.edition === view)) {
+      const list = visible(sec.stories);
+      html += `<h2>${esc(sec.title)}</h2>`;
+      if (!sec.stories.length) { html += `<p class="note">Nothing from this section's sources in the last ${data.hours} hours.</p>`; continue; }
+      if (!list.length) { html += `<p class="note">All read.</p>`; continue; }
+      html += list.slice(0, sec.top).map((s) => card(s, false)).join("");
+      const rest = list.slice(sec.top);
+      if (rest.length) html += `<div class="more-list">${rest.map(moreItem).join("")}</div>`;
+    }
+  } else if (view === "saved") {
+    const list = visible([...savedMap.values()]);
+    html = list.length ? list.map((s) => card(s, false)).join("") : `<div class="banner">Nothing saved yet. Press ☆ Save on a story to keep it here.</div>`;
+  } else if (view === "noise") {
+    html = `<p class="note">Stories whose headline matched a muted word (deals, reviews, quizzes and so on). They are kept here so you can check nothing important was filtered. Edit the list in Settings.</p>`;
+    const list = visible(data.noise);
+    html += list.length ? list.map((s) => card(s, true)).join("") : `<div class="banner">Nothing was filtered out.</div>`;
+  } else if (view === "health") {
+    html = `<div class="panel"><b>${data.feeds_ok} of ${data.feeds_total}</b> sources responded on the last refresh.`;
+    html += data.health.length ? ` These did not, so their news is missing until they recover (or fix the address in sources.json):<ul class="health">${data.health.map((h) => `<li><b>${esc(h.feed)}</b>: ${esc(h.error)}</li>`).join("")}</ul>` : " Every source is working.";
+    html += `</div><p class="note">Items without a publish date are left out, because they can't be proven to be from the last ${data.hours} hours.</p>`;
+  }
+  $("#content").innerHTML = html;
+}
+
+// ---------- AI summary (optional, local)
+function aiPanel() {
+  if (!ai.available) return "";
+  let body = `<button class="btn" id="ai-go" ${aiBusy ? "disabled" : ""}>${aiBusy ? "Writing summary… (can take a minute)" : aiText ? "Rewrite summary" : "Summarize the top stories"}</button>`;
+  if (aiText) {
+    const bullets = aiText.split(/\n+/).map((l) => l.replace(/^\s*[-*•]\s*/, "").trim()).filter(Boolean);
+    const linkRefs = (t) => esc(t).replace(/\[(\d{1,2})\]/g, (m, n) => {
+      const s = aiStories[+n - 1];
+      return s ? `<a class="ref" href="${esc(safeUrl(s.link))}" data-open="${esc(s.id)}" title="${esc(s.title)}">[${n}]</a>` : m;
+    });
+    body = `<ul>${bullets.map((b) => `<li>${linkRefs(b)}</li>`).join("")}</ul>` + body;
+  }
+  return `<div class="panel ai-panel"><h3>In short</h3>
+    <div class="note" style="margin:0">Written by a free AI model on your own PC (${esc(ai.model)}) from the stories below only. It can still get details wrong: tap a number to check the source.</div>${body}</div>`;
+}
+async function runAi() {
+  aiBusy = true; render();
+  aiStories = data.top.slice(0, 12);
+  try { const r = await api("/api/ai/summary", { stories: aiStories }); aiText = r.text; }
+  catch (e) { aiText = "- Could not write the summary: " + e.message; }
+  aiBusy = false; render();
+}
+
+// ---------- markets
+async function loadMarkets() {
+  try {
+    const list = await api("/api/markets");
+    const ok = list.filter((m) => m.price != null);
+    if (!ok.length) { $("#markets").innerHTML = ""; return; }
+    const fmt = (v) => v >= 1000 ? v.toLocaleString(undefined, { maximumFractionDigits: 0 }) : v.toLocaleString(undefined, { maximumFractionDigits: 2 });
+    $("#markets").innerHTML = ok.map((m) => {
+      const c = m.change;
+      const cls = c == null ? "" : c >= 0 ? "up" : "down";
+      const ch = c == null ? "" : `<span class="${cls}">${c >= 0 ? "▲" : "▼"} ${Math.abs(c).toFixed(2)}%</span>`;
+      return `<div class="mkt" title="Change vs previous close"><div class="n">${esc(m.name)}</div><div class="v">${fmt(m.price)}${esc(m.suffix || "")} ${ch}</div></div>`;
+    }).join("");
+  } catch { $("#markets").innerHTML = ""; }
+}
+
+// ---------- actions
+function findStory(id) {
+  return allStories().find((s) => s.id === id) || data.noise.find((s) => s.id === id) || savedMap.get(id) || data.top.find((s) => s.id === id);
+}
+async function setState(action, body) {
+  try { await api("/api/state", { action, ...body }); } catch (e) { console.warn(e); }
+}
+document.addEventListener("click", async (ev) => {
+  const t = ev.target.closest("[data-open],[data-act],[data-view],#open-settings,#quit,#ai-go");
+  if (!t) return;
+  if (t.dataset.open !== undefined) {
+    ev.preventDefault();
+    api("/api/open", { url: t.getAttribute("href") }).catch(() => window.open(t.href, "_blank"));
+    const id = t.dataset.open;
+    if (!readSet.has(id)) { readSet.add(id); setState("read", { id }); setTimeout(render, 250); }
+  } else if (t.dataset.view) {
+    view = t.dataset.view; localStorage.setItem("view", view); $("#search").value = ""; render(); window.scrollTo(0, 0);
+  } else if (t.dataset.act) {
+    const id = t.dataset.id, act = t.dataset.act;
+    if (act === "save") {
+      if (savedMap.has(id)) { savedMap.delete(id); setState("unsave", { id }); }
+      else { const s = findStory(id); if (s) { savedMap.set(id, s); setState("save", { story: s }); } }
+    } else if (act === "read") { readSet.add(id); setState("read", { id }); }
+    else if (act === "unread") { readSet.delete(id); setState("unread", { id }); }
+    else if (act === "hide") { await setState("hide", { id }); data = await api("/api/brief"); }
+    render();
+  } else if (t.id === "open-settings") openSettings();
+  else if (t.id === "quit") {
+    $("#content").innerHTML = `<div class="banner">Daily Brief has stopped. You can close this window.</div>`;
+    api("/api/quit", {}).catch(() => {}); setTimeout(() => window.close(), 400);
+  } else if (t.id === "ai-go") runAi();
+});
+$("#refresh").onclick = async () => {
+  try { await api("/api/refresh", {}); } catch (e) { alertBar(e.message); }
+  aiText = null; loadMarkets(); setTimeout(load, 600);
+};
+$("#mark-all").onclick = () => {
+  const ids = visible(view === "health" ? [] : storiesFor(view)).map((s) => s.id).filter((id) => !readSet.has(id));
+  if (!ids.length) return;
+  ids.forEach((id) => readSet.add(id)); setState("read", { ids }); render();
+};
+$("#search").oninput = () => render();
+$("#hide-read").onchange = () => { localStorage.setItem("hideRead", $("#hide-read").checked ? "1" : "0"); render(); };
+document.addEventListener("keydown", (e) => {
+  if (e.target.matches("input,textarea,select")) { if (e.key === "Escape") e.target.blur(); return; }
+  if (e.key === "/") { e.preventDefault(); $("#search").focus(); }
+  else if (e.key === "r" && !e.ctrlKey) $("#refresh").click();
+});
+function alertBar(msg) { $("#meta-line").textContent = msg; }
+
+// ---------- settings
+async function openSettings() {
+  const s = await api("/api/settings");
+  $("#set-interests").value = (s.interests || []).map((g) => `${g.label} (${g.weight}): ${g.words.join(", ")}`).join("\n");
+  $("#set-muted").value = (s.muted || []).join("\n");
+  $("#set-hours").value = String(s.hours || 24);
+  $("#set-refresh").value = String(s.refresh_minutes || 60);
+  const models = ai.models.length ? ai.models : [];
+  $("#set-model").innerHTML = models.length ? models.map((m) => `<option ${m === (s.ai_model || ai.model) ? "selected" : ""}>${esc(m)}</option>`).join("") : `<option value="">Ollama not found</option>`;
+  $("#set-err").textContent = "";
+  $("#settings").showModal();
+}
+function parseInterests(text) {
+  const out = [];
+  for (const line of text.split("\n")) {
+    if (!line.trim()) continue;
+    const m = line.match(/^\s*([^:(]+?)\s*(?:\(([\d.]+)\))?\s*:\s*(.+)$/);
+    if (!m) throw new Error(`Can't read this interests line: "${line.trim()}"`);
+    out.push({ label: m[1].trim(), weight: Math.min(5, parseFloat(m[2] || "1")), words: m[3].split(",").map((w) => w.trim()).filter(Boolean) });
+  }
+  return out;
+}
+$("#settings-form").addEventListener("submit", async (e) => {
+  if (e.submitter?.value !== "save") return;
+  e.preventDefault();
+  try {
+    const settings = {
+      interests: parseInterests($("#set-interests").value),
+      muted: $("#set-muted").value.split("\n").map((l) => l.trim()).filter(Boolean),
+      hours: +$("#set-hours").value, refresh_minutes: +$("#set-refresh").value,
+    };
+    if ($("#set-model").value) settings.ai_model = $("#set-model").value;
+    const hoursChanged = data && settings.hours !== data.hours;
+    await api("/api/state", { action: "settings", settings });
+    $("#settings").close();
+    if (hoursChanged) await api("/api/refresh", { hours: settings.hours });
+    ai.model = settings.ai_model || ai.model;
+    load();
+  } catch (err) { $("#set-err").textContent = err.message; }
+});
+$("#set-reset").onclick = async () => { await api("/api/state", { action: "reset_settings" }); $("#settings").close(); load(); };
+
+// ---------- start
+(async function start() {
+  await load();
+  loadMarkets();
+  api("/api/ai/status").then((r) => { ai = r; if (view === "top") render(); }).catch(() => {});
+  setInterval(() => api("/api/ping").catch(() => {}), 30000);
+  setInterval(async () => {            // pick up the hourly background refresh without losing your place
+    const before = data?.fetched;
+    try {
+      const fresh = await api("/api/brief");
+      if (fresh.fetched !== before || fresh.busy !== data?.busy) { data = fresh; readSet = new Set(fresh.read); savedMap = new Map(fresh.saved.map((s) => [s.id, s])); render(); }
+      else { data.age_minutes = fresh.age_minutes; }
+    } catch {}
+  }, 60000);
+  setInterval(loadMarkets, 10 * 60000);
+})();
+</script>
+</body>
+</html>

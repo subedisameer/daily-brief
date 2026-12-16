@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+"""Answer a Telegram command such as /brief with the latest news headlines and links.
+
+How it fits together:
+  Telegram -> Cloudflare Worker (worker/worker.js, answers within a second, checks the chat)
+           -> starts the GitHub workflow .github/workflows/commands.yml with the chat and command
+           -> this script fetches the past 24 hours of news (same sources, ranking and noise
+              filter as the desktop app) and replies in the chat. About a minute in all.
+
+Commands:  /brief (top stories, then every brief)  /top  /tech  /business  /economy  /help
+Only chats listed in TELEGRAM_CHAT_ID (comma-separated) get an answer.
+
+Usage:  python telegram_commands.py --chat 123456789 --command /brief
+"""
+from __future__ import annotations
+
+import argparse
+import html
+import json
+import os
+import sys
+import tempfile
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+API = "https://api.telegram.org/bot{token}/{method}"
+LIMIT = 3900  # Telegram allows 4096 characters per message
+
+HELP = (
+    "<b>Daily Brief commands</b>\n"
+    "/brief: top stories, then every brief\n"
+    "/top: the most important stories only\n"
+    "/tech: technology (AI, chips, robotics, IT)\n"
+    "/business: business, finance and startups\n"
+    "/economy: economy, world events and a short geopolitics section\n"
+    "/events: G20, G7, IMF, World Bank and other big summits\n"
+    "/economist: The Economist and Economic Times\n\n"
+    "Answers arrive in about a minute and cover the past 24 hours."
+)
+EDITION_FOR = {"/tech": "tech", "/business": "business-startups", "/economy": "economy-world"}
+SECTION_FOR = {"/events": "Global events", "/economist": "The Economist"}  # section title starts with
+KNOWN = {"/brief", "/top", "/help", "/start", *EDITION_FOR, *SECTION_FOR}
+
+
+def call(token: str, method: str, params: dict) -> dict:
+    data = urllib.parse.urlencode(params).encode()
+    req = urllib.request.Request(API.format(token=token, method=method), data=data)
+    try:
+        with urllib.request.urlopen(req, timeout=40) as resp:
+            return json.loads(resp.read())
+    except urllib.error.HTTPError as exc:  # keep Telegram's reason, never the URL (it holds the token)
+        try:
+            return json.loads(exc.read())
+        except ValueError:
+            return {"ok": False, "description": f"HTTP {exc.code}"}
+    except urllib.error.URLError as exc:
+        return {"ok": False, "description": type(exc).__name__}
+
+
+def allowed_chats() -> set[str]:
+    return {c.strip() for c in (os.environ.get("TELEGRAM_CHAT_ID") or "").split(",") if c.strip()}
+
+
+# ----------------------------------------------------------------------------
+# Building the replies
+# ----------------------------------------------------------------------------
+def h(text: str) -> str:
+    return html.escape(text or "", quote=False)
+
+
+def line(s: dict) -> str:
+    who = f"{s['outlets']} outlets" if s["outlets"] > 1 else s["source"]
+    extra = f", raised {s['funding']}" if s.get("funding") else ""
+    return f'• <a href="{html.escape(s["link"], quote=True)}">{h(s["title"])}</a> ({h(who)}{h(extra)})'
+
+
+def chunk(blocks: list[str]) -> list[str]:
+    """Join blocks into messages under Telegram's size limit, never splitting a line."""
+    out, cur = [], ""
+    for block in blocks:
+        for ln in block.split("\n"):
+            if len(cur) + len(ln) + 1 > LIMIT and cur:
+                out.append(cur)
+                cur = ""
+            cur = f"{cur}\n{ln}" if cur else ln
+    if cur:
+        out.append(cur)
+    return out
+
+
+def top_block(data: dict) -> str:
+    rows = [line(s) for s in data["top"]]
+    return "<b>★ Top today</b>\n" + ("\n".join(rows) if rows else "Nothing yet.")
+
+
+def edition_block(data: dict, edition_id: str, short: bool = False) -> str:
+    """short=True (used by /brief) lists each section's main stories only, not its extra headlines."""
+    title = next((e["title"] for e in data["editions"] if e["id"] == edition_id), edition_id)
+    parts = [f"<b>{h(title.replace(' Brief', ''))}</b>"]
+    for sec in data["sections"]:
+        if sec["edition"] != edition_id:
+            continue
+        parts.append(f"\n<i>{h(sec['title'])}</i>")
+        stories = sec["stories"][: sec["top"]] if short else sec["stories"]
+        parts += [line(s) for s in stories] or ["Nothing in the past 24 hours."]
+    return "\n".join(parts)
+
+
+def section_block(data: dict, prefix: str) -> str:
+    parts = []
+    for sec in data["sections"]:
+        if sec["title"].startswith(prefix):
+            parts.append(f"<b>{h(sec['title'])}</b>")
+            parts += [line(s) for s in sec["stories"]] or ["Nothing in the past 24 hours."]
+    return "\n".join(parts) or "That section isn't in sources.json."
+
+
+def replies_for(word: str, data: dict) -> list[str]:
+    head = (f"<b>Daily Brief</b> · past {data['hours']} hours · "
+            f"{data['feeds_ok']}/{data['feeds_total']} sources responded")
+    if word == "/top":
+        return chunk([head, top_block(data)])
+    if word in SECTION_FOR:
+        return chunk([head, section_block(data, SECTION_FOR[word])])
+    if word in EDITION_FOR:
+        return chunk([head, edition_block(data, EDITION_FOR[word])])
+    blocks = [head, top_block(data)]
+    for e in data["editions"]:
+        blocks.append("")
+        blocks.append(edition_block(data, e["id"], short=True))
+    return chunk(blocks)
+
+
+def load_news(hours: int) -> dict:
+    from app import Brief, Store  # needs the packages in requirements.txt
+
+    folder = Path(tempfile.mkdtemp(prefix="brief-"))
+    store = Store(folder)
+    brief = Brief(HERE / "sources.json", store, folder / "cache.json")
+    brief.fetch(hours)
+    return brief.ranked()
+
+
+def send(token: str, chat: str, text: str) -> bool:
+    res = call(token, "sendMessage", {"chat_id": chat, "text": text, "parse_mode": "HTML",
+                                      "disable_web_page_preview": "true"})
+    if not res.get("ok"):
+        print(f"Reply to {chat} failed: {res.get('description')}", file=sys.stderr)
+    return bool(res.get("ok"))
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="Answer one Telegram command with the latest news.")
+    ap.add_argument("--chat", required=True, help="chat id to answer")
+    ap.add_argument("--command", default="/brief")
+    ap.add_argument("--hours", type=int, default=24)
+    args = ap.parse_args(argv)
+
+    token = os.environ.get("TELEGRAM_BOT_TOKEN")
+    if not token or not allowed_chats():
+        print("TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID must be set.", file=sys.stderr)
+        return 1
+    chat = args.chat.strip()
+    word = args.command.strip().split()[0].split("@")[0].lower() if args.command.strip() else "/brief"
+    if chat not in allowed_chats():
+        print(f"Chat {chat} is not in TELEGRAM_CHAT_ID; not answering.", file=sys.stderr)
+        return 1
+    if word not in KNOWN:
+        word = "/help"
+    if word in ("/help", "/start"):
+        return 0 if send(token, chat, HELP) else 1
+    data = load_news(args.hours)
+    ok = True
+    for msg in replies_for(word, data):
+        ok = send(token, chat, msg) and ok
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

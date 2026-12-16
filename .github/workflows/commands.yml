@@ -1,0 +1,37 @@
+name: Answer Telegram command
+
+# Started by the Cloudflare Worker (worker/worker.js) when someone sends /brief, /top,
+# /tech, /business or /economy to the bot. Replies with headlines and links, no PDFs.
+on:
+  workflow_dispatch:
+    inputs:
+      chat_id:
+        description: "Telegram chat to answer"
+        required: true
+      command:
+        description: "Command, e.g. /brief"
+        required: true
+        default: "/brief"
+
+concurrency:
+  group: telegram-${{ github.event.inputs.chat_id }}
+  cancel-in-progress: false
+
+jobs:
+  answer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Reply in Telegram
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          CHAT: ${{ github.event.inputs.chat_id }}
+          COMMAND: ${{ github.event.inputs.command }}
+        run: python telegram_commands.py --chat "$CHAT" --command "$COMMAND"

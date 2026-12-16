@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daily Brief · Widget</title>
+<link rel="icon" href="/favicon.ico">
+<style>
+  :root {
+    --bg: #0d1726; --panel: rgba(255,255,255,.04); --ink: #e8edf4; --muted: #93a1b5; --line: rgba(255,255,255,.08);
+    --accent: #ffbe28; --blue: #6fa8ff; --up: #4cc27f; --down: #ff7b72;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --bg: #f5f7fb; --panel: #ffffff; --ink: #142033; --muted: #5d6b80; --line: #e3e8f0;
+            --accent: #c98a00; --blue: #1f5fbf; --up: #137a3f; --down: #b3261e; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { font: 13px/1.4 "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--ink);
+         display: flex; flex-direction: column; overflow: hidden; user-select: none; }
+  header { display: flex; align-items: center; gap: 10px; padding: 12px 14px 8px; }
+  header img { width: 28px; height: 28px; }
+  header .t { font-weight: 700; font-size: 15px; letter-spacing: .2px; }
+  header .s { color: var(--muted); font-size: 11.5px; }
+  header .grow { flex: 1; }
+  .ib { border: 0; background: var(--panel); color: var(--ink); width: 30px; height: 30px; border-radius: 8px;
+        cursor: pointer; font-size: 15px; display: grid; place-items: center; }
+  .ib:hover { outline: 1px solid var(--blue); }
+  .spin { animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .markets { display: flex; gap: 6px; overflow-x: auto; padding: 4px 14px 8px; scrollbar-width: none; }
+  .mk { flex: none; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; font-size: 11.5px; }
+  .mk b { font-weight: 600; } .up { color: var(--up); } .down { color: var(--down); }
+  .tabs { display: flex; gap: 4px; padding: 0 14px 6px; }
+  .tab { border: 0; background: none; color: var(--muted); padding: 4px 8px; border-radius: 6px; cursor: pointer; font: inherit; }
+  .tab.on { background: var(--panel); color: var(--ink); font-weight: 600; }
+  main { flex: 1; overflow-y: auto; padding: 0 10px 10px; }
+  .st { display: flex; gap: 10px; padding: 9px 6px; border-bottom: 1px solid var(--line); cursor: pointer; border-radius: 8px; }
+  .st:hover { background: var(--panel); }
+  .n { flex: none; width: 20px; height: 20px; border-radius: 6px; background: var(--panel); color: var(--accent);
+       font-weight: 700; font-size: 11px; display: grid; place-items: center; margin-top: 1px; }
+  .st .h { font-weight: 600; }
+  .st .m { color: var(--muted); font-size: 11.5px; margin-top: 2px; }
+  .tag { color: var(--blue); }
+  footer { padding: 8px 14px 12px; display: flex; gap: 8px; }
+  .btn { flex: 1; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 8px;
+         padding: 7px; cursor: pointer; font: inherit; font-weight: 600; }
+  .btn:hover { border-color: var(--blue); }
+  .empty { color: var(--muted); padding: 30px 10px; text-align: center; }
+</style>
+</head>
+<body>
+<header>
+  <img src="/icon.png" alt="">
+  <div><div class="t">Daily Brief</div><div class="s" id="status">Loading…</div></div>
+  <div class="grow"></div>
+  <button class="ib" id="refresh" title="Fetch the latest news">⟳</button>
+</header>
+<div class="markets" id="markets"></div>
+<div class="tabs" id="tabs"></div>
+<main id="list"><div class="empty">Fetching the news…</div></main>
+<footer><button class="btn" id="open">Open full Daily Brief</button></footer>
+<script>
+const H = { "Content-Type": "application/json", "X-Daily-Brief": "1" };
+const post = (path, body) => fetch(path, { method: "POST", headers: H, body: JSON.stringify(body || {}) });
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+let data = null, tab = "top";
+
+function tabs() {
+  const t = [["top", "★ Top"]];
+  if (data && !data.empty) for (const e of data.editions) t.push([e.id, e.title.replace(/ Brief$/, "").split(/[,&]/)[0].trim()]);
+  document.getElementById("tabs").innerHTML = t.map(([id, label]) =>
+    `<button class="tab ${id === tab ? "on" : ""}" data-id="${id}">${esc(label)}</button>`).join("");
+}
+
+function stories() {
+  if (!data || data.empty) return [];
+  if (tab === "top") return data.top;
+  return data.sections.filter((s) => s.edition === tab).flatMap((s) => s.stories.slice(0, s.top))
+    .sort((a, b) => b.score - a.score).slice(0, 15);
+}
+
+function render() {
+  tabs();
+  const list = document.getElementById("list");
+  const st = stories();
+  if (!st.length) { list.innerHTML = `<div class="empty">${data && data.busy ? "Fetching the news…" : "Nothing yet."}</div>`; return; }
+  list.innerHTML = st.map((s, i) => `
+    <div class="st" data-link="${esc(s.link)}" title="${esc(s.summary || s.title)}">
+      <div class="n">${i + 1}</div>
+      <div><div class="h">${esc(s.title)}</div>
+      <div class="m">${esc(s.outlets > 1 ? s.outlets + " outlets" : s.source)}${s.tags && s.tags.length ? ' · <span class="tag">' + esc(s.tags.slice(0, 2).join(", ")) + "</span>" : ""}</div></div>
+    </div>`).join("");
+}
+
+async function load() {
+  try {
+    data = await (await fetch("/api/brief")).json();
+    const s = document.getElementById("status");
+    s.textContent = data.empty ? "Fetching…" : `Updated ${data.age_minutes < 1 ? "just now" : data.age_minutes + " min ago"} · ${data.feeds_ok}/${data.feeds_total} sources`;
+    document.getElementById("refresh").classList.toggle("spin", !!data.busy);
+    render();
+    if (data.empty || data.busy) setTimeout(load, 4000);
+  } catch { document.getElementById("status").textContent = "App is starting…"; setTimeout(load, 3000); }
+}
+
+async function markets() {
+  try {
+    const m = await (await fetch("/api/markets")).json();
+    document.getElementById("markets").innerHTML = m.filter((x) => x.price != null).map((x) => {
+      const c = x.change == null ? "" : `<span class="${x.change >= 0 ? "up" : "down"}">${x.change >= 0 ? "▲" : "▼"}${Math.abs(x.change).toFixed(2)}%</span>`;
+      return `<div class="mk"><b>${esc(x.name)}</b> ${Number(x.price).toLocaleString(undefined, { maximumFractionDigits: 2 })}${esc(x.suffix || "")} ${c}</div>`;
+    }).join("");
+  } catch {}
+}
+
+document.getElementById("tabs").addEventListener("click", (e) => { const b = e.target.closest(".tab"); if (b) { tab = b.dataset.id; render(); } });
+document.getElementById("list").addEventListener("click", (e) => { const r = e.target.closest(".st"); if (r) post("/api/open", { url: r.dataset.link }); });
+document.getElementById("refresh").addEventListener("click", async () => { await post("/api/refresh", {}); setTimeout(load, 1500); });
+document.getElementById("open").addEventListener("click", () => post("/api/show", { view: "app" }));
+
+load(); markets();
+setInterval(load, 5 * 60 * 1000);
+setInterval(markets, 10 * 60 * 1000);
+setInterval(() => fetch("/api/ping").catch(() => {}), 30 * 1000);  // keeps the app running while the widget is open
+</script>
+</body>
+</html>
