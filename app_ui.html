@@ -123,6 +123,8 @@
   .vd.as-expected { background: #e3f4ea; color: #137a3f; } .vd.opposite { background: #fbe6e4; color: #b3261e; }
   .vd.flat, .vd.moved, .vd.unknown { background: var(--chip); color: var(--muted); }
   @media (prefers-color-scheme: dark) { .vd.as-expected { background: #183524; color: #4cc27f; } .vd.opposite { background: #3a1f1d; color: #ff7b72; } }
+  .impact-box .gl { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }
+  @media (max-width: 760px) { .impact-box .gl { grid-template-columns: 1fr; } }
   .impact-box .fine { color: var(--faint); font-size: 12px; margin-top: 8px; }
   .impact-box .ai-out { background: var(--bg); border-radius: 8px; padding: 8px 12px; margin-top: 8px; white-space: pre-wrap; }
 
@@ -342,7 +344,7 @@ function render() {
     const list = visible(data.top);
     html += list.length ? list.map((s) => card(s, true)).join("") : `<div class="banner">You're all caught up.</div>`;
   } else if (view === "impact") {
-    html += `<p class="note">Today's market-moving events and what usually follows them: what is likely next, what is less likely, which markets to watch (with today's live moves) and what it means for Nepal and South Asia. ${esc(data.disclaimer || "")}</p>`;
+    html += `<p class="note">Today's market-moving events and what usually follows them: the effect on the US market first (S&amp;P 500, Nasdaq, Dow, Treasury yields, the dollar, and the sectors and big US stocks likely to gain or lose, with today's live moves), then the wider picture, and what it means for Nepal and South Asia. ${esc(data.disclaimer || "")}</p>`;
     const list = visible(data.events || []);
     list.forEach((s) => openImpact.add(s.id));
     html += list.length ? list.map((s) => card(s, true)).join("") : `<div class="banner">No big market-moving events (rate decisions, oil shocks, tariffs, wars, crashes…) in the past ${data.hours} hours.</div>`;
@@ -398,29 +400,45 @@ async function runAi() {
 // ---------- what it means (impact)
 function fmtNum(v) { return v >= 1000 ? v.toLocaleString(undefined, { maximumFractionDigits: 0 }) : v.toLocaleString(undefined, { maximumFractionDigits: 2 }); }
 const VERDICT = { "as-expected": "moving as usual", opposite: "moving the other way so far", flat: "barely moved", moved: "", unknown: "no data" };
+function moveRows(rows, live) {
+  let h = `<table>`;
+  for (const w of rows) {
+    const arrow = w.expect === "up" ? "usually ▲" : w.expect === "down" ? "usually ▼" : "either way";
+    let now = live ? "—" : "…";
+    if (w.change != null) {
+      const cls = w.change >= 0 ? "up" : "down";
+      now = `${fmtNum(w.price)}${esc(w.suffix || "")} <span class="${cls}">${w.change >= 0 ? "▲" : "▼"} ${Math.abs(w.change).toFixed(2)}%</span>`;
+      if (VERDICT[w.verdict]) now += ` <span class="vd ${esc(w.verdict)}">${VERDICT[w.verdict]}</span>`;
+    }
+    h += `<tr><td><b>${esc(w.name)}</b></td><td>${arrow}${w.why ? ": " + esc(w.why) : ""}</td><td class="num">${now}</td></tr>`;
+  }
+  return h + `</table>`;
+}
 function impactBox(s) {
   const pb = data.playbooks?.[s.impact];
   let h = `<div class="impact-box">`;
   if (pb) {
+    const live = impactMkts[pb.id], us = pb.us || {};
     h += `<h4>What usually follows: ${esc(pb.title)}</h4>`;
+    // 1. The US market first
+    h += `<div class="lbl">US market${live ? " · today's move" : ""}</div>`;
+    if (us.note) h += `<div>${esc(us.note)}</div>`;
+    const usRows = live?.us || (data.us_markets || []).map((m) => ({ ...m, expect: us.expect?.[m.key] || "either" }));
+    if (usRows.length) h += moveRows(usRows, !!live);
+    if (us.gain?.length || us.lose?.length) {
+      h += `<div class="gl">`;
+      if (us.gain?.length) h += `<div><div class="lbl likely">US stocks likely to gain</div><ul>${us.gain.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>`;
+      if (us.lose?.length) h += `<div><div class="lbl unlikely">US stocks likely to lose</div><ul>${us.lose.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>`;
+      h += `</div>`;
+    }
+    // 2. The wider picture
     h += `<div class="lbl likely">Likely next</div><ul>${pb.likely.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
     if (pb.unlikely?.length) h += `<div class="lbl unlikely">Less likely</div><ul>${pb.unlikely.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
-    if (pb.watch?.length) {
-      const live = impactMkts[pb.id];
-      h += `<div class="lbl">Markets to watch${live ? " · today's move" : ""}</div><table>`;
-      for (const w of live || pb.watch) {
-        const arrow = w.expect === "up" ? "usually ▲" : w.expect === "down" ? "usually ▼" : "either way";
-        let now = live ? "—" : "…";
-        if (w.change != null) {
-          const cls = w.change >= 0 ? "up" : "down";
-          now = `${fmtNum(w.price)}${esc(w.suffix || "")} <span class="${cls}">${w.change >= 0 ? "▲" : "▼"} ${Math.abs(w.change).toFixed(2)}%</span>`;
-          if (VERDICT[w.verdict]) now += ` <span class="vd ${esc(w.verdict)}">${VERDICT[w.verdict]}</span>`;
-        }
-        h += `<tr><td><b>${esc(w.name)}</b></td><td>${arrow}: ${esc(w.why)}</td><td class="num">${now}</td></tr>`;
-      }
-      h += `</table>`;
-      if (!live) loadImpactMarkets([pb.id]);
-    }
+    const core = new Set((data.us_markets || []).map((m) => m.symbol));
+    const other = live?.watch || (pb.watch || []).filter((w) => !core.has(w.symbol));
+    if (other.length) h += `<div class="lbl">Other markets to watch</div>` + moveRows(other, !!live);
+    if (!live) loadImpactMarkets([pb.id]);
+    // 3. Closer to home, then history
     if (pb.south_asia) h += `<div class="lbl">Nepal &amp; South Asia</div><div>${esc(pb.south_asia)}</div>`;
     if (pb.precedent) h += `<div class="lbl">Last time</div><div>${esc(pb.precedent)}</div>`;
     h += `<div class="fine">${esc(data.disclaimer || "")} Today's moves are against the previous close and include everything else that happened today.</div>`;
@@ -441,7 +459,13 @@ async function loadImpactMarkets(ids) {
   if (!need.length) return;
   need.forEach((id) => mktPending.add(id));
   try { Object.assign(impactMkts, await api("/api/impact/markets?ids=" + encodeURIComponent(need.join(",")))); }
-  catch { need.forEach((id) => { impactMkts[id] = (data.playbooks[id]?.watch || []).map((w) => ({ ...w, verdict: "unknown" })); }); }
+  catch {
+    need.forEach((id) => {
+      const pb = data.playbooks[id] || {}, core = new Set((data.us_markets || []).map((m) => m.symbol));
+      impactMkts[id] = { us: (data.us_markets || []).map((m) => ({ ...m, expect: pb.us?.expect?.[m.key] || "either", verdict: "unknown" })),
+                         watch: (pb.watch || []).filter((w) => !core.has(w.symbol)).map((w) => ({ ...w, verdict: "unknown" })) };
+    });
+  }
   need.forEach((id) => mktPending.delete(id));
   render();
 }

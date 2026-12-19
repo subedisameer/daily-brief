@@ -397,6 +397,7 @@ class Brief:
         return {
             "empty": False, "busy": self.busy,
             "events": events, "playbooks": playbooks, "disclaimer": self.impact.disclaimer,
+            "us_markets": self.impact.us_markets,
             "fetched": raw["fetched"].isoformat(), "age_minutes": int((now - raw["fetched"]).total_seconds() // 60),
             "hours": hours, "feeds_ok": raw["feeds_ok"], "feeds_total": raw["feeds_total"], "health": raw["health"],
             "timezone": raw["timezone"], "editions": raw["editions"], "sections": sections, "top": top,
@@ -437,14 +438,25 @@ def fetch_markets(symbols: list[dict]) -> list[dict]:
 def impact_markets(impact: Impact, ids: list[str]) -> dict:
     """Today's move of every market the given playbooks watch, judged against the usual direction."""
     quotes = {q["symbol"]: q for q in fetch_markets(impact.symbols(ids))}
+    core = {m["symbol"] for m in impact.us_markets}
     out = {}
     for pid in ids:
-        rows = []
-        for w in (impact.by_id.get(pid) or {}).get("watch", []):
+        pb = impact.by_id.get(pid) or {}
+        expect = (pb.get("us") or {}).get("expect", {})
+        us = []
+        for m in impact.us_markets:  # the US market first: S&P 500, Nasdaq, Dow, 10-year yield, dollar
+            q = quotes.get(m["symbol"], {})
+            e = expect.get(m["key"], "either")
+            us.append({**m, "expect": e, "price": q.get("price"), "change": q.get("change"),
+                       "verdict": verdict(e, q.get("change"))})
+        watch = []
+        for w in pb.get("watch", []):
+            if w["symbol"] in core:
+                continue  # already in the US rows
             q = quotes.get(w["symbol"], {})
-            rows.append({**w, "price": q.get("price"), "change": q.get("change"),
-                         "verdict": verdict(w.get("expect", "either"), q.get("change"))})
-        out[pid] = rows
+            watch.append({**w, "price": q.get("price"), "change": q.get("change"),
+                          "verdict": verdict(w.get("expect", "either"), q.get("change"))})
+        out[pid] = {"us": us, "watch": watch}
     return out
 
 

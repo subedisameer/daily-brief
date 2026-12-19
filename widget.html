@@ -91,7 +91,7 @@ function render() {
     <div class="st" data-link="${esc(s.link)}" title="${esc(s.summary || s.title)}">
       <div class="n">${i + 1}</div>
       <div><div class="h">${s.impact ? "⚡ " : ""}${esc(s.title)}</div>
-      ${tab === "impact" && data.playbooks[s.impact] ? `<div class="m">Likely next: ${esc(data.playbooks[s.impact].likely[0])}</div>` : ""}
+      ${tab === "impact" && data.playbooks[s.impact] ? `<div class="m">US market: ${esc(data.playbooks[s.impact].us?.note || data.playbooks[s.impact].likely[0])}</div>` : ""}
       <div class="m">${esc(s.outlets > 1 ? s.outlets + " outlets" : s.source)}${s.tags && s.tags.length ? ' · <span class="tag">' + esc(s.tags.slice(0, 2).join(", ")) + "</span>" : ""}</div></div>
     </div>`).join("");
 }

@@ -1,12 +1,17 @@
 {
-  "_help": "What usually happens after big market-moving events. A headline that matches every pattern in 'when' and none in 'unless' gets the playbook (the first match in this list wins, so specific events come before general ones). Patterns are regular expressions, case-insensitive unless wrapped in (?-i:...). 'weight' (default 2.5) is how much higher the story ranks. 'watch' lists Yahoo Finance symbols the app checks live; 'expect' is up, down or either. Edit freely: these are general patterns from past events, not forecasts.",
+  "_help": "What usually happens after big market-moving events. A headline that matches every pattern in 'when' and none in 'unless' gets the playbook (the first match in this list wins, so specific events come before general ones). Patterns are regular expressions, case-insensitive unless wrapped in (?-i:...). 'weight' (default 2.5) is how much higher the story ranks. 'us' says how the US market usually reacts (expected direction of the S&P 500, Nasdaq, Dow, 10-year yield and dollar, listed in us_markets; plus sectors and big US stocks likely to gain or lose). 'watch' lists Yahoo Finance symbols the app checks live; 'expect' is up, down or either. Edit freely: these are general patterns from past events, not forecasts.",
   "disclaimer": "General pattern from past events, not a forecast or financial advice. Markets often move before the news if it was expected.",
   "playbooks": [
     {
       "id": "boj_hike",
       "title": "Bank of Japan raises interest rates",
-      "when": ["\\b(BOJ|Bank of Japan|Japan's central bank)\\b", "\\b(rais\\w*|hikes?|hiked|hiking|lifts?|lifted|lifting|increas\\w*|tighten\\w*)\\b"],
-      "unless": ["\\b(holds?|held|keeps?|kept|leaves?|left|pauses?)\\s+(\\w+\\s+){0,2}(rates?|interest|policy|steady|unchanged)\\b|\\b(unchanged|on hold|fewer cuts|no cuts?|no hurry|rules? out|pushes? back)\\b"],
+      "when": [
+        "\\b(BOJ|Bank of Japan|Japan's central bank)\\b",
+        "\\b(rais\\w*|hikes?|hiked|hiking|lifts?|lifted|lifting|increas\\w*|tighten\\w*)\\b"
+      ],
+      "unless": [
+        "\\b(holds?|held|keeps?|kept|leaves?|left|pauses?)\\s+(\\w+\\s+){0,2}(rates?|interest|policy|steady|unchanged)\\b|\\b(unchanged|on hold|fewer cuts|no cuts?|no hurry|rules? out|pushes? back)\\b"
+      ],
       "likely": [
         "The yen strengthens against the dollar (USD/JPY falls), though the move fades quickly if the hike was already expected.",
         "Japanese bond yields rise. Japanese banks and insurers tend to gain; exporters such as Toyota and Sony can lose, because a stronger yen shrinks their overseas profits.",
@@ -19,18 +24,61 @@
         "Japan going back to zero or negative rates soon."
       ],
       "watch": [
-        {"symbol": "JPY=X", "name": "USD/JPY", "expect": "down", "why": "a stronger yen means fewer yen per dollar"},
-        {"symbol": "^N225", "name": "Nikkei 225", "expect": "either", "why": "exporters fall, banks rise"},
-        {"symbol": "^TNX", "name": "US 10Y yield", "expect": "up", "why": "less Japanese buying of Treasuries", "suffix": "%"},
-        {"symbol": "BTC-USD", "name": "Bitcoin", "expect": "down", "why": "carry-trade money leaves risky assets"}
+        {
+          "symbol": "JPY=X",
+          "name": "USD/JPY",
+          "expect": "down",
+          "why": "a stronger yen means fewer yen per dollar"
+        },
+        {
+          "symbol": "^N225",
+          "name": "Nikkei 225",
+          "expect": "either",
+          "why": "exporters fall, banks rise"
+        },
+        {
+          "symbol": "^TNX",
+          "name": "US 10Y yield",
+          "expect": "up",
+          "why": "less Japanese buying of Treasuries",
+          "suffix": "%"
+        },
+        {
+          "symbol": "BTC-USD",
+          "name": "Bitcoin",
+          "expect": "down",
+          "why": "carry-trade money leaves risky assets"
+        }
       ],
       "south_asia": "Small direct effect on Nepal. A stronger yen raises the rupee value of money sent home by Nepali workers and students in Japan, and makes Japanese goods and yen-denominated loans costlier.",
-      "precedent": "31 July 2024: a BOJ hike to 0.25% plus weak US jobs data set off a carry-trade unwind. The Nikkei fell 12.4% on 5 August 2024, its worst day since 1987, then won back most of it within days."
+      "precedent": "31 July 2024: a BOJ hike to 0.25% plus weak US jobs data set off a carry-trade unwind. The Nikkei fell 12.4% on 5 August 2024, its worst day since 1987, then won back most of it within days.",
+      "us": {
+        "note": "Usually a mild hit to US stocks for a day or two; a surprise hike can trigger a sharp, short sell-off as carry trades unwind.",
+        "expect": {
+          "sp500": "down",
+          "nasdaq": "down",
+          "dow": "either",
+          "yield10": "up",
+          "dollar": "down"
+        },
+        "gain": [
+          "US banks with Japan business (Citigroup)",
+          "Japanese-owned US-listed banks (Mitsubishi UFJ, MUFG)"
+        ],
+        "lose": [
+          "High-flying tech and AI stocks funded by cheap borrowing (Nvidia, Tesla, Palantir)",
+          "Bitcoin-linked stocks (Coinbase, Strategy)",
+          "US importers of Japanese goods"
+        ]
+      }
     },
     {
       "id": "yen_intervention",
       "title": "Japan intervenes to support the yen",
-      "when": ["\\b(yen|Japan|Japanese|Ministry of Finance|Katayama|Mimura)\\b", "\\b(interven\\w*|rate check)"],
+      "when": [
+        "\\b(yen|Japan|Japanese|Ministry of Finance|Katayama|Mimura)\\b",
+        "\\b(interven\\w*|rate check)"
+      ],
       "unless": [],
       "likely": [
         "A sharp jump in the yen, often 2 to 5 yen per dollar within hours.",
@@ -42,17 +90,46 @@
         "Big moves in stock markets outside Japan."
       ],
       "watch": [
-        {"symbol": "JPY=X", "name": "USD/JPY", "expect": "down", "why": "yen buying pushes USD/JPY lower"},
-        {"symbol": "^N225", "name": "Nikkei 225", "expect": "down", "why": "a stronger yen hurts exporters"}
+        {
+          "symbol": "JPY=X",
+          "name": "USD/JPY",
+          "expect": "down",
+          "why": "yen buying pushes USD/JPY lower"
+        },
+        {
+          "symbol": "^N225",
+          "name": "Nikkei 225",
+          "expect": "down",
+          "why": "a stronger yen hurts exporters"
+        }
       ],
       "south_asia": "Little direct effect on Nepal or India.",
-      "precedent": "April and May 2024: Japan spent about 9.8 trillion yen buying yen. The yen jumped each time, but weakened again within weeks."
+      "precedent": "April and May 2024: Japan spent about 9.8 trillion yen buying yen. The yen jumped each time, but weakened again within weeks.",
+      "us": {
+        "note": "Small effect on US stocks. Japan may sell some Treasuries to pay for it.",
+        "expect": {
+          "sp500": "either",
+          "nasdaq": "either",
+          "dow": "either",
+          "yield10": "either",
+          "dollar": "down"
+        },
+        "gain": [],
+        "lose": [
+          "US exporters competing with Japan (Ford, GM, Caterpillar) lose a little edge as the yen firms"
+        ]
+      }
     },
     {
       "id": "fed_cut",
       "title": "US Federal Reserve cuts interest rates",
-      "when": ["(?-i:\\bFed\\b)|Federal Reserve|\\bFOMC\\b", "\\b(cuts?|cutting|lower\\w*|slash\\w*|reduc\\w*|eas(e|es|ed|ing))\\b"],
-      "unless": ["\\b(holds?|held|keeps?|kept|leaves?|left|pauses?)\\s+(\\w+\\s+){0,2}(rates?|interest|policy|steady|unchanged)\\b|\\b(unchanged|on hold|fewer cuts|no cuts?|no hurry|rules? out|pushes? back)\\b"],
+      "when": [
+        "(?-i:\\bFed\\b)|Federal Reserve|\\bFOMC\\b",
+        "\\b(cuts?|cutting|lower\\w*|slash\\w*|reduc\\w*|eas(e|es|ed|ing))\\b"
+      ],
+      "unless": [
+        "\\b(holds?|held|keeps?|kept|leaves?|left|pauses?)\\s+(\\w+\\s+){0,2}(rates?|interest|policy|steady|unchanged)\\b|\\b(unchanged|on hold|fewer cuts|no cuts?|no hurry|rules? out|pushes? back)\\b"
+      ],
       "likely": [
         "The dollar weakens and US Treasury yields fall, most of all the 2-year.",
         "Stocks, gold and crypto tend to rise, growth and tech shares the most.",
@@ -64,19 +141,67 @@
         "Lasting gains if the Fed is cutting because the economy is sliding fast: stocks still fell after the first cuts in 2001 and 2007."
       ],
       "watch": [
-        {"symbol": "DX-Y.NYB", "name": "Dollar index", "expect": "down", "why": "lower US rates make the dollar less attractive"},
-        {"symbol": "^TNX", "name": "US 10Y yield", "expect": "down", "why": "bond prices rise", "suffix": "%"},
-        {"symbol": "^GSPC", "name": "S&P 500", "expect": "up", "why": "cheaper money lifts valuations"},
-        {"symbol": "GC=F", "name": "Gold", "expect": "up", "why": "pays no interest, so lower rates help it"}
+        {
+          "symbol": "DX-Y.NYB",
+          "name": "Dollar index",
+          "expect": "down",
+          "why": "lower US rates make the dollar less attractive"
+        },
+        {
+          "symbol": "^TNX",
+          "name": "US 10Y yield",
+          "expect": "down",
+          "why": "bond prices rise",
+          "suffix": "%"
+        },
+        {
+          "symbol": "^GSPC",
+          "name": "S&P 500",
+          "expect": "up",
+          "why": "cheaper money lifts valuations"
+        },
+        {
+          "symbol": "GC=F",
+          "name": "Gold",
+          "expect": "up",
+          "why": "pays no interest, so lower rates help it"
+        }
       ],
       "south_asia": "A weaker dollar usually supports the Indian rupee, and so the Nepali rupee, which is pegged at 1.6 to the Indian rupee. Fuel and other dollar-priced imports get a little cheaper.",
-      "precedent": "18 September 2024: the Fed cut by 0.5%. The S&P 500 reached record highs within days, but 10-year yields rose over the next weeks as the economy held up."
+      "precedent": "18 September 2024: the Fed cut by 0.5%. The S&P 500 reached record highs within days, but 10-year yields rose over the next weeks as the economy held up.",
+      "us": {
+        "note": "Usually good for US stocks, especially if the economy is still growing. Small companies (Russell 2000) and rate-sensitive sectors gain most.",
+        "expect": {
+          "sp500": "up",
+          "nasdaq": "up",
+          "dow": "up",
+          "yield10": "down",
+          "dollar": "down"
+        },
+        "gain": [
+          "Homebuilders (D.R. Horton, Lennar)",
+          "Small caps (Russell 2000)",
+          "Big tech and growth stocks (Nvidia, Tesla, Amazon)",
+          "Real estate and utilities",
+          "Gold miners (Newmont)"
+        ],
+        "lose": [
+          "Big banks' interest margins shrink a little (JPMorgan, Bank of America)",
+          "Money-market fund yields fall"
+        ]
+      }
     },
     {
       "id": "fed_hike",
       "title": "US Federal Reserve raises interest rates",
-      "when": ["(?-i:\\bFed\\b)|Federal Reserve|\\bFOMC\\b", "\\b(rais\\w*|hikes?|hiked|hiking|lifts?|lifted|tighten\\w*)\\b", "\\b(rates?|interest|borrowing|hikes?|hiked|hiking)\\b"],
-      "unless": ["\\b(holds?|held|keeps?|kept|leaves?|left|pauses?)\\s+(\\w+\\s+){0,2}(rates?|interest|policy|steady|unchanged)\\b|\\b(unchanged|on hold|fewer cuts|no cuts?|no hurry|rules? out|pushes? back)\\b"],
+      "when": [
+        "(?-i:\\bFed\\b)|Federal Reserve|\\bFOMC\\b",
+        "\\b(rais\\w*|hikes?|hiked|hiking|lifts?|lifted|tighten\\w*)\\b",
+        "\\b(rates?|interest|borrowing|hikes?|hiked|hiking)\\b"
+      ],
+      "unless": [
+        "\\b(holds?|held|keeps?|kept|leaves?|left|pauses?)\\s+(\\w+\\s+){0,2}(rates?|interest|policy|steady|unchanged)\\b|\\b(unchanged|on hold|fewer cuts|no cuts?|no hurry|rules? out|pushes? back)\\b"
+      ],
       "likely": [
         "The dollar strengthens and US Treasury yields rise.",
         "Stocks fall, tech and other high-valuation shares the most; gold and crypto usually weaken.",
@@ -88,19 +213,65 @@
         "Calm markets if the hike was a surprise."
       ],
       "watch": [
-        {"symbol": "DX-Y.NYB", "name": "Dollar index", "expect": "up", "why": "higher US rates attract money"},
-        {"symbol": "^TNX", "name": "US 10Y yield", "expect": "up", "why": "bond prices fall", "suffix": "%"},
-        {"symbol": "^IXIC", "name": "Nasdaq", "expect": "down", "why": "tech valuations are most rate-sensitive"},
-        {"symbol": "INR=X", "name": "USD/INR", "expect": "up", "why": "the rupee weakens against the dollar"}
+        {
+          "symbol": "DX-Y.NYB",
+          "name": "Dollar index",
+          "expect": "up",
+          "why": "higher US rates attract money"
+        },
+        {
+          "symbol": "^TNX",
+          "name": "US 10Y yield",
+          "expect": "up",
+          "why": "bond prices fall",
+          "suffix": "%"
+        },
+        {
+          "symbol": "^IXIC",
+          "name": "Nasdaq",
+          "expect": "down",
+          "why": "tech valuations are most rate-sensitive"
+        },
+        {
+          "symbol": "INR=X",
+          "name": "USD/INR",
+          "expect": "up",
+          "why": "the rupee weakens against the dollar"
+        }
       ],
       "south_asia": "A stronger dollar weakens the Indian and Nepali rupee, which makes imports such as fuel dearer and raises the cost of foreign debt.",
-      "precedent": "2022: the Fed raised rates from near zero to over 4%. The S&P 500 fell about 19% and the Nasdaq about 33% that year."
+      "precedent": "2022: the Fed raised rates from near zero to over 4%. The S&P 500 fell about 19% and the Nasdaq about 33% that year.",
+      "us": {
+        "note": "Usually bad for US stocks: tech and other high-valuation shares fall most, money moves to cash and Treasuries.",
+        "expect": {
+          "sp500": "down",
+          "nasdaq": "down",
+          "dow": "down",
+          "yield10": "up",
+          "dollar": "up"
+        },
+        "gain": [
+          "Banks earn more on loans at first (JPMorgan, Bank of America)",
+          "Money-market funds and short-term Treasuries pay more"
+        ],
+        "lose": [
+          "Tech and growth stocks (Nvidia, Tesla, Meta)",
+          "Homebuilders (D.R. Horton, Lennar)",
+          "Real estate and utilities",
+          "Small caps (Russell 2000)"
+        ]
+      }
     },
     {
       "id": "rbi_cut",
       "title": "Reserve Bank of India cuts interest rates",
-      "when": ["\\b(RBI|Reserve Bank of India|India's central bank)\\b", "\\b(cuts?|cutting|lower\\w*|slash\\w*|reduc\\w*|eas(e|es|ed|ing))\\b"],
-      "unless": ["\\b(holds?|held|keeps?|kept|leaves?|left|pauses?)\\s+(\\w+\\s+){0,2}(rates?|interest|policy|steady|unchanged)\\b|\\b(unchanged|on hold|fewer cuts|no cuts?|no hurry|rules? out|pushes? back)\\b"],
+      "when": [
+        "\\b(RBI|Reserve Bank of India|India's central bank)\\b",
+        "\\b(cuts?|cutting|lower\\w*|slash\\w*|reduc\\w*|eas(e|es|ed|ing))\\b"
+      ],
+      "unless": [
+        "\\b(holds?|held|keeps?|kept|leaves?|left|pauses?)\\s+(\\w+\\s+){0,2}(rates?|interest|policy|steady|unchanged)\\b|\\b(unchanged|on hold|fewer cuts|no cuts?|no hurry|rules? out|pushes? back)\\b"
+      ],
       "likely": [
         "Indian bond yields fall and loan rates ease over the following months.",
         "Bank, property and car-maker shares in India tend to gain.",
@@ -111,18 +282,52 @@
         "Big moves outside India."
       ],
       "watch": [
-        {"symbol": "^NSEBANK", "name": "Bank Nifty", "expect": "up", "why": "banks gain from cheaper funding and more lending"},
-        {"symbol": "^NSEI", "name": "Nifty 50", "expect": "up", "why": "cheaper money lifts shares"},
-        {"symbol": "INR=X", "name": "USD/INR", "expect": "either", "why": "rupee can soften slightly"}
+        {
+          "symbol": "^NSEBANK",
+          "name": "Bank Nifty",
+          "expect": "up",
+          "why": "banks gain from cheaper funding and more lending"
+        },
+        {
+          "symbol": "^NSEI",
+          "name": "Nifty 50",
+          "expect": "up",
+          "why": "cheaper money lifts shares"
+        },
+        {
+          "symbol": "INR=X",
+          "name": "USD/INR",
+          "expect": "either",
+          "why": "rupee can soften slightly"
+        }
       ],
       "south_asia": "Nepal Rastra Bank sets its own rates, but the fixed peg of 1.6 Nepali rupees to the Indian rupee means any rupee move carries straight to Nepal. India is Nepal's biggest trade partner.",
-      "precedent": "February to June 2025: the RBI cut rates by a total of 1%, including a surprise 0.5% cut in June. Indian bank shares rose on the June cut."
+      "precedent": "February to June 2025: the RBI cut rates by a total of 1%, including a surprise 0.5% cut in June. Indian bank shares rose on the June cut.",
+      "us": {
+        "note": "Little effect on the US market.",
+        "expect": {
+          "sp500": "either",
+          "nasdaq": "either",
+          "dow": "either",
+          "yield10": "either",
+          "dollar": "either"
+        },
+        "gain": [
+          "US-listed Indian shares and India ETFs (INDA, HDFC Bank, ICICI Bank ADRs)"
+        ],
+        "lose": []
+      }
     },
     {
       "id": "rbi_hike",
       "title": "Reserve Bank of India raises interest rates",
-      "when": ["\\b(RBI|Reserve Bank of India|India's central bank)\\b", "\\b(rais\\w*|hikes?|hiked|hiking|lifts?|tighten\\w*)\\b"],
-      "unless": ["\\b(holds?|held|keeps?|kept|leaves?|left|pauses?)\\s+(\\w+\\s+){0,2}(rates?|interest|policy|steady|unchanged)\\b|\\b(unchanged|on hold|fewer cuts|no cuts?|no hurry|rules? out|pushes? back)\\b"],
+      "when": [
+        "\\b(RBI|Reserve Bank of India|India's central bank)\\b",
+        "\\b(rais\\w*|hikes?|hiked|hiking|lifts?|tighten\\w*)\\b"
+      ],
+      "unless": [
+        "\\b(holds?|held|keeps?|kept|leaves?|left|pauses?)\\s+(\\w+\\s+){0,2}(rates?|interest|policy|steady|unchanged)\\b|\\b(unchanged|on hold|fewer cuts|no cuts?|no hurry|rules? out|pushes? back)\\b"
+      ],
       "likely": [
         "Indian bond yields rise and loans get dearer.",
         "Bank, property and car-maker shares in India tend to fall.",
@@ -132,16 +337,43 @@
         "An immediate fall in prices: rate changes take months to work."
       ],
       "watch": [
-        {"symbol": "^NSEI", "name": "Nifty 50", "expect": "down", "why": "dearer money weighs on shares"},
-        {"symbol": "INR=X", "name": "USD/INR", "expect": "down", "why": "a firmer rupee"}
+        {
+          "symbol": "^NSEI",
+          "name": "Nifty 50",
+          "expect": "down",
+          "why": "dearer money weighs on shares"
+        },
+        {
+          "symbol": "INR=X",
+          "name": "USD/INR",
+          "expect": "down",
+          "why": "a firmer rupee"
+        }
       ],
       "south_asia": "Through the fixed rupee peg, a firmer Indian rupee also firms the Nepali rupee. Nepal Rastra Bank often faces pressure to follow India's direction.",
-      "precedent": "May 2022 to February 2023: the RBI raised its repo rate from 4% to 6.5% to fight inflation."
+      "precedent": "May 2022 to February 2023: the RBI raised its repo rate from 4% to 6.5% to fight inflation.",
+      "us": {
+        "note": "Little effect on the US market.",
+        "expect": {
+          "sp500": "either",
+          "nasdaq": "either",
+          "dow": "either",
+          "yield10": "either",
+          "dollar": "either"
+        },
+        "gain": [],
+        "lose": [
+          "US-listed Indian shares and India ETFs (INDA)"
+        ]
+      }
     },
     {
       "id": "nrb_policy",
       "title": "Nepal Rastra Bank changes monetary policy",
-      "when": ["\\b(Nepal Rastra Bank|NRB|Nepal's central bank)\\b", "\\b(monetary policy|policy rate|interest rates?|CRR|repo|rates?|lending|loans?)\\b"],
+      "when": [
+        "\\b(Nepal Rastra Bank|NRB|Nepal's central bank)\\b",
+        "\\b(monetary policy|policy rate|interest rates?|CRR|repo|rates?|lending|loans?)\\b"
+      ],
       "unless": [],
       "likely": [
         "Nepali bank loan and deposit rates follow within one to three months.",
@@ -154,12 +386,27 @@
       ],
       "watch": [],
       "south_asia": "This is a direct Nepal story: it decides what your bank pays on savings and charges on loans.",
-      "precedent": "Nepal Rastra Bank publishes a full monetary policy every July and reviews it mid-year."
+      "precedent": "Nepal Rastra Bank publishes a full monetary policy every July and reviews it mid-year.",
+      "us": {
+        "note": "No effect on the US market.",
+        "expect": {
+          "sp500": "either",
+          "nasdaq": "either",
+          "dow": "either",
+          "yield10": "either",
+          "dollar": "either"
+        },
+        "gain": [],
+        "lose": []
+      }
     },
     {
       "id": "china_stimulus",
       "title": "China announces economic stimulus",
-      "when": ["\\b(China|Chinese|Beijing|PBOC|People's Bank of China|Xi)\\b", "\\b(stimulus|support measures|rescue package|rate cut|cuts? (interest )?rates|RRR|reserve requirement|injects?|property support|fiscal package)\\b"],
+      "when": [
+        "\\b(China|Chinese|Beijing|PBOC|People's Bank of China|Xi)\\b",
+        "\\b(stimulus|support measures|rescue package|rate cut|cuts? (interest )?rates|RRR|reserve requirement|injects?|property support|fiscal package)\\b"
+      ],
       "unless": [],
       "likely": [
         "Chinese and Hong Kong shares jump, often sharply in the first days.",
@@ -171,18 +418,56 @@
         "A quick turnaround in China's property market."
       ],
       "watch": [
-        {"symbol": "^HSI", "name": "Hang Seng", "expect": "up", "why": "Chinese shares rally"},
-        {"symbol": "HG=F", "name": "Copper", "expect": "up", "why": "more Chinese building and factory demand"},
-        {"symbol": "CNY=X", "name": "USD/CNY", "expect": "either", "why": "rate cuts can soften the yuan"}
+        {
+          "symbol": "^HSI",
+          "name": "Hang Seng",
+          "expect": "up",
+          "why": "Chinese shares rally"
+        },
+        {
+          "symbol": "HG=F",
+          "name": "Copper",
+          "expect": "up",
+          "why": "more Chinese building and factory demand"
+        },
+        {
+          "symbol": "CNY=X",
+          "name": "USD/CNY",
+          "expect": "either",
+          "why": "rate cuts can soften the yuan"
+        }
       ],
       "south_asia": "Indirect for Nepal: stronger Chinese demand lifts metal and building-material prices. Some investors move money from Indian shares to Chinese ones when China rallies.",
-      "precedent": "Late September 2024: Chinese shares rose about 25% in under two weeks after a large support package, then gave back part of it as details disappointed."
+      "precedent": "Late September 2024: Chinese shares rose about 25% in under two weeks after a large support package, then gave back part of it as details disappointed.",
+      "us": {
+        "note": "Helps US companies that sell a lot in China and commodity producers; the S&P 500 usually gains a little.",
+        "expect": {
+          "sp500": "up",
+          "nasdaq": "up",
+          "dow": "either",
+          "yield10": "either",
+          "dollar": "either"
+        },
+        "gain": [
+          "Chinese US-listed stocks (Alibaba, PDD, JD)",
+          "Miners and metals (Freeport-McMoRan, Southern Copper)",
+          "Machinery (Caterpillar, Deere)",
+          "Companies with big China sales (Apple, Tesla, Starbucks, Nike, Las Vegas Sands, Wynn)"
+        ],
+        "lose": []
+      }
     },
     {
       "id": "cb_cut",
       "title": "A major central bank cuts interest rates",
-      "when": ["\\b(ECB|European Central Bank|Bank of England|(?-i:BoE)|Bank of Canada|Reserve Bank of Australia|(?-i:RBA)|Swiss National Bank|(?-i:SNB)|Bank of Korea|Riksbank|Norges Bank|central bank)\\b", "\\b(cuts?|cutting|lower\\w*|slash\\w*|reduc\\w*|eas(e|es|ed|ing))\\b", "\\b(rates?|interest|borrowing|cuts?|cutting)\\b"],
-      "unless": ["\\b(holds?|held|keeps?|kept|leaves?|left|pauses?)\\s+(\\w+\\s+){0,2}(rates?|interest|policy|steady|unchanged)\\b|\\b(unchanged|on hold|fewer cuts|no cuts?|no hurry|rules? out|pushes? back)\\b"],
+      "when": [
+        "\\b(ECB|European Central Bank|Bank of England|(?-i:BoE)|Bank of Canada|Reserve Bank of Australia|(?-i:RBA)|Swiss National Bank|(?-i:SNB)|Bank of Korea|Riksbank|Norges Bank|central bank)\\b",
+        "\\b(cuts?|cutting|lower\\w*|slash\\w*|reduc\\w*|eas(e|es|ed|ing))\\b",
+        "\\b(rates?|interest|borrowing|cuts?|cutting)\\b"
+      ],
+      "unless": [
+        "\\b(holds?|held|keeps?|kept|leaves?|left|pauses?)\\s+(\\w+\\s+){0,2}(rates?|interest|policy|steady|unchanged)\\b|\\b(unchanged|on hold|fewer cuts|no cuts?|no hurry|rules? out|pushes? back)\\b"
+      ],
       "likely": [
         "That country's currency weakens a little and its bond yields fall.",
         "Its stock market, especially banks' borrowers like property and retail, tends to gain.",
@@ -193,17 +478,47 @@
         "Effects on Nepal or India."
       ],
       "watch": [
-        {"symbol": "EURUSD=X", "name": "EUR/USD", "expect": "either", "why": "falls on an ECB cut"},
-        {"symbol": "GBPUSD=X", "name": "GBP/USD", "expect": "either", "why": "falls on a Bank of England cut"}
+        {
+          "symbol": "EURUSD=X",
+          "name": "EUR/USD",
+          "expect": "either",
+          "why": "falls on an ECB cut"
+        },
+        {
+          "symbol": "GBPUSD=X",
+          "name": "GBP/USD",
+          "expect": "either",
+          "why": "falls on a Bank of England cut"
+        }
       ],
       "south_asia": "Small for Nepal; a weaker euro or pound slightly lowers the rupee value of money sent home from Europe and the UK.",
-      "precedent": "June 2024: the ECB cut rates for the first time in five years, a move markets had fully expected, so the euro barely moved."
+      "precedent": "June 2024: the ECB cut rates for the first time in five years, a move markets had fully expected, so the euro barely moved.",
+      "us": {
+        "note": "Small effect on US stocks; a weaker euro or pound makes the dollar a bit stronger.",
+        "expect": {
+          "sp500": "either",
+          "nasdaq": "either",
+          "dow": "either",
+          "yield10": "either",
+          "dollar": "either"
+        },
+        "gain": [],
+        "lose": [
+          "US exporters to Europe lose a little as the dollar firms"
+        ]
+      }
     },
     {
       "id": "cb_hike",
       "title": "A major central bank raises interest rates",
-      "when": ["\\b(ECB|European Central Bank|Bank of England|(?-i:BoE)|Bank of Canada|Reserve Bank of Australia|(?-i:RBA)|Swiss National Bank|(?-i:SNB)|Bank of Korea|Riksbank|Norges Bank|central bank)\\b", "\\b(rais\\w*|hikes?|hiked|hiking|lifts?|lifted|tighten\\w*)\\b", "\\b(rates?|interest|borrowing|hikes?|hiked|hiking)\\b"],
-      "unless": ["\\b(holds?|held|keeps?|kept|leaves?|left|pauses?)\\s+(\\w+\\s+){0,2}(rates?|interest|policy|steady|unchanged)\\b|\\b(unchanged|on hold|fewer cuts|no cuts?|no hurry|rules? out|pushes? back)\\b"],
+      "when": [
+        "\\b(ECB|European Central Bank|Bank of England|(?-i:BoE)|Bank of Canada|Reserve Bank of Australia|(?-i:RBA)|Swiss National Bank|(?-i:SNB)|Bank of Korea|Riksbank|Norges Bank|central bank)\\b",
+        "\\b(rais\\w*|hikes?|hiked|hiking|lifts?|lifted|tighten\\w*)\\b",
+        "\\b(rates?|interest|borrowing|hikes?|hiked|hiking)\\b"
+      ],
+      "unless": [
+        "\\b(holds?|held|keeps?|kept|leaves?|left|pauses?)\\s+(\\w+\\s+){0,2}(rates?|interest|policy|steady|unchanged)\\b|\\b(unchanged|on hold|fewer cuts|no cuts?|no hurry|rules? out|pushes? back)\\b"
+      ],
       "likely": [
         "That country's currency firms up and its bond yields rise.",
         "Its stock market, especially property and retail, tends to dip.",
@@ -213,17 +528,45 @@
         "A big market move if the hike was expected."
       ],
       "watch": [
-        {"symbol": "EURUSD=X", "name": "EUR/USD", "expect": "either", "why": "rises on an ECB hike"},
-        {"symbol": "GBPUSD=X", "name": "GBP/USD", "expect": "either", "why": "rises on a Bank of England hike"}
+        {
+          "symbol": "EURUSD=X",
+          "name": "EUR/USD",
+          "expect": "either",
+          "why": "rises on an ECB hike"
+        },
+        {
+          "symbol": "GBPUSD=X",
+          "name": "GBP/USD",
+          "expect": "either",
+          "why": "rises on a Bank of England hike"
+        }
       ],
       "south_asia": "Small for Nepal.",
-      "precedent": "2022 to 2023: the ECB and Bank of England raised rates at the fastest pace in decades to fight inflation."
+      "precedent": "2022 to 2023: the ECB and Bank of England raised rates at the fastest pace in decades to fight inflation.",
+      "us": {
+        "note": "Small effect on US stocks.",
+        "expect": {
+          "sp500": "either",
+          "nasdaq": "either",
+          "dow": "either",
+          "yield10": "either",
+          "dollar": "either"
+        },
+        "gain": [],
+        "lose": []
+      }
     },
     {
       "id": "us_inflation_hot",
       "title": "US inflation comes in higher than expected",
-      "when": ["\\b(CPI|PCE|inflation|consumer prices)\\b", "\\b(hot|hotter|higher than expected|above expectations|accelerat\\w*|jumps?|surges?|spikes?|beats?|rises more|speeds up|sticky)\\b", "\\b(U\\.?S\\.?|American|(?-i:CPI)|(?-i:PCE)|Fed)\\b"],
-      "unless": ["\\b(cool\\w*|eases?|slows?|lower than expected|below expectations)\\b"],
+      "when": [
+        "\\b(CPI|PCE|inflation|consumer prices)\\b",
+        "\\b(hot|hotter|higher than expected|above expectations|accelerat\\w*|jumps?|surges?|spikes?|beats?|rises more|speeds up|sticky)\\b",
+        "\\b(U\\.?S\\.?|American|(?-i:CPI)|(?-i:PCE)|Fed)\\b"
+      ],
+      "unless": [
+        "\\b(cool\\w*|eases?|slows?|lower than expected|below expectations)\\b"
+      ],
       "likely": [
         "Bets on Fed rate cuts are pushed back, so Treasury yields and the dollar rise.",
         "Stocks fall, tech the most; gold and crypto often dip.",
@@ -233,17 +576,58 @@
         "A Fed rate hike from a single report: the Fed looks at several months of data."
       ],
       "watch": [
-        {"symbol": "^TNX", "name": "US 10Y yield", "expect": "up", "why": "fewer rate cuts priced in", "suffix": "%"},
-        {"symbol": "DX-Y.NYB", "name": "Dollar index", "expect": "up", "why": "US rates stay higher for longer"},
-        {"symbol": "^IXIC", "name": "Nasdaq", "expect": "down", "why": "tech is most rate-sensitive"}
+        {
+          "symbol": "^TNX",
+          "name": "US 10Y yield",
+          "expect": "up",
+          "why": "fewer rate cuts priced in",
+          "suffix": "%"
+        },
+        {
+          "symbol": "DX-Y.NYB",
+          "name": "Dollar index",
+          "expect": "up",
+          "why": "US rates stay higher for longer"
+        },
+        {
+          "symbol": "^IXIC",
+          "name": "Nasdaq",
+          "expect": "down",
+          "why": "tech is most rate-sensitive"
+        }
       ],
       "south_asia": "A stronger dollar weakens the Indian and Nepali rupee and makes fuel imports dearer.",
-      "precedent": "13 September 2022: a hotter-than-expected US CPI report sent the S&P 500 down 4.3% in a day, its worst day since June 2020."
+      "precedent": "13 September 2022: a hotter-than-expected US CPI report sent the S&P 500 down 4.3% in a day, its worst day since June 2020.",
+      "us": {
+        "note": "One of the most market-moving US reports. A hot reading pushes rate cuts further away: stocks fall, Treasury yields and the dollar rise.",
+        "expect": {
+          "sp500": "down",
+          "nasdaq": "down",
+          "dow": "either",
+          "yield10": "up",
+          "dollar": "up"
+        },
+        "gain": [
+          "Banks (JPMorgan, Bank of America)",
+          "Energy (Exxon, Chevron)",
+          "Consumer staples hold up better (Procter & Gamble, Walmart)"
+        ],
+        "lose": [
+          "Tech and growth stocks (Nvidia, Tesla, Amazon)",
+          "Homebuilders (D.R. Horton, Lennar)",
+          "Small caps (Russell 2000)",
+          "Real estate and utilities"
+        ]
+      }
     },
     {
       "id": "us_inflation_cool",
       "title": "US inflation comes in lower than expected",
-      "when": ["\\b(CPI|PCE|inflation|consumer prices)\\b", "\\b(cool\\w*|eases?|eased|slows?|slowed|lower than expected|below expectations|softer|falls?|fell|drops?)\\b", "\\b(U\\.?S\\.?|American|(?-i:CPI)|(?-i:PCE)|Fed)\\b"],
+      "when": [
+        "\\b(CPI|PCE|inflation|consumer prices)\\b",
+        "\\b(cool\\w*|eases?|eased|slows?|slowed|lower than expected|below expectations|softer|falls?|fell|drops?)\\b",
+        "\\b(U\\.?S\\.?|American|(?-i:CPI)|(?-i:PCE)|Fed)\\b"
+      ],
       "unless": [],
       "likely": [
         "Bets on Fed rate cuts grow, so Treasury yields and the dollar fall.",
@@ -254,17 +638,55 @@
         "An immediate Fed cut from a single report."
       ],
       "watch": [
-        {"symbol": "^TNX", "name": "US 10Y yield", "expect": "down", "why": "more rate cuts priced in", "suffix": "%"},
-        {"symbol": "^GSPC", "name": "S&P 500", "expect": "up", "why": "cheaper money ahead"},
-        {"symbol": "DX-Y.NYB", "name": "Dollar index", "expect": "down", "why": "US rates expected lower"}
+        {
+          "symbol": "^TNX",
+          "name": "US 10Y yield",
+          "expect": "down",
+          "why": "more rate cuts priced in",
+          "suffix": "%"
+        },
+        {
+          "symbol": "^GSPC",
+          "name": "S&P 500",
+          "expect": "up",
+          "why": "cheaper money ahead"
+        },
+        {
+          "symbol": "DX-Y.NYB",
+          "name": "Dollar index",
+          "expect": "down",
+          "why": "US rates expected lower"
+        }
       ],
       "south_asia": "A weaker dollar helps the Indian and Nepali rupee.",
-      "precedent": "10 November 2022: a cooler-than-expected US CPI report lifted the S&P 500 5.5% and the Nasdaq 7.4% in a day."
+      "precedent": "10 November 2022: a cooler-than-expected US CPI report lifted the S&P 500 5.5% and the Nasdaq 7.4% in a day.",
+      "us": {
+        "note": "A cool reading brings rate cuts closer: stocks rally, especially tech and small caps.",
+        "expect": {
+          "sp500": "up",
+          "nasdaq": "up",
+          "dow": "up",
+          "yield10": "down",
+          "dollar": "down"
+        },
+        "gain": [
+          "Tech and growth stocks (Nvidia, Tesla, Amazon)",
+          "Homebuilders (D.R. Horton, Lennar)",
+          "Small caps (Russell 2000)",
+          "Real estate and utilities"
+        ],
+        "lose": [
+          "The dollar and short-term Treasury yields"
+        ]
+      }
     },
     {
       "id": "us_jobs_weak",
       "title": "US jobs report comes in weak",
-      "when": ["\\b(jobs report|payrolls|jobs data|hiring|unemployment rate|jobless|labor market|job growth)\\b", "\\b(weak\\w*|miss\\w*|slows?|slowed|slump\\w*|falls? short|cools?|cooling|rises? to|jumps? to|disappoint\\w*|lowest|shed|loses|lost)\\b"],
+      "when": [
+        "\\b(jobs report|payrolls|jobs data|hiring|unemployment rate|jobless|labor market|job growth)\\b",
+        "\\b(weak\\w*|miss\\w*|slows?|slowed|slump\\w*|falls? short|cools?|cooling|rises? to|jumps? to|disappoint\\w*|lowest|shed|loses|lost)\\b"
+      ],
       "unless": [],
       "likely": [
         "Bets on Fed rate cuts grow: Treasury yields and the dollar fall.",
@@ -275,17 +697,55 @@
         "An emergency Fed cut from one report."
       ],
       "watch": [
-        {"symbol": "^TNX", "name": "US 10Y yield", "expect": "down", "why": "rate cuts priced in", "suffix": "%"},
-        {"symbol": "^GSPC", "name": "S&P 500", "expect": "either", "why": "rate hopes against recession fears"},
-        {"symbol": "GC=F", "name": "Gold", "expect": "up", "why": "safe haven and lower rates"}
+        {
+          "symbol": "^TNX",
+          "name": "US 10Y yield",
+          "expect": "down",
+          "why": "rate cuts priced in",
+          "suffix": "%"
+        },
+        {
+          "symbol": "^GSPC",
+          "name": "S&P 500",
+          "expect": "either",
+          "why": "rate hopes against recession fears"
+        },
+        {
+          "symbol": "GC=F",
+          "name": "Gold",
+          "expect": "up",
+          "why": "safe haven and lower rates"
+        }
       ],
       "south_asia": "A weaker dollar helps the Indian and Nepali rupee; a US slowdown can later hurt Indian IT companies' orders.",
-      "precedent": "2 August 2024: a weak July US jobs report helped trigger the global sell-off that peaked on 5 August."
+      "precedent": "2 August 2024: a weak July US jobs report helped trigger the global sell-off that peaked on 5 August.",
+      "us": {
+        "note": "Mildly weak data can lift stocks on rate-cut hopes; a very weak report means recession fears and a sell-off.",
+        "expect": {
+          "sp500": "either",
+          "nasdaq": "either",
+          "dow": "either",
+          "yield10": "down",
+          "dollar": "down"
+        },
+        "gain": [
+          "Homebuilders and real estate (lower rates)",
+          "Defensive stocks (Procter & Gamble, Johnson & Johnson, utilities)",
+          "Gold miners (Newmont)"
+        ],
+        "lose": [
+          "Banks, retailers and travel (Delta, Booking) if recession fears grow",
+          "Staffing companies (Robert Half, ManpowerGroup)"
+        ]
+      }
     },
     {
       "id": "us_jobs_strong",
       "title": "US jobs report comes in strong",
-      "when": ["\\b(jobs report|payrolls|jobs data|hiring|job growth|labor market)\\b", "\\b(strong\\w*|beats?|surges?|jumps?|blows? past|tops?|robust|accelerat\\w*|better than expected)\\b"],
+      "when": [
+        "\\b(jobs report|payrolls|jobs data|hiring|job growth|labor market)\\b",
+        "\\b(strong\\w*|beats?|surges?|jumps?|blows? past|tops?|robust|accelerat\\w*|better than expected)\\b"
+      ],
       "unless": [],
       "likely": [
         "Fewer Fed rate cuts get priced in: Treasury yields and the dollar rise.",
@@ -295,17 +755,50 @@
         "A Fed hike from one report."
       ],
       "watch": [
-        {"symbol": "^TNX", "name": "US 10Y yield", "expect": "up", "why": "fewer cuts priced in", "suffix": "%"},
-        {"symbol": "DX-Y.NYB", "name": "Dollar index", "expect": "up", "why": "US rates stay higher"}
+        {
+          "symbol": "^TNX",
+          "name": "US 10Y yield",
+          "expect": "up",
+          "why": "fewer cuts priced in",
+          "suffix": "%"
+        },
+        {
+          "symbol": "DX-Y.NYB",
+          "name": "Dollar index",
+          "expect": "up",
+          "why": "US rates stay higher"
+        }
       ],
       "south_asia": "A stronger dollar weakens the Indian and Nepali rupee slightly.",
-      "precedent": "4 October 2024: a much stronger US jobs report pushed the 10-year yield back near 4% and lifted the dollar."
+      "precedent": "4 October 2024: a much stronger US jobs report pushed the 10-year yield back near 4% and lifted the dollar.",
+      "us": {
+        "note": "Good for profits but pushes rate cuts away; stocks are usually mixed, yields and the dollar rise.",
+        "expect": {
+          "sp500": "either",
+          "nasdaq": "either",
+          "dow": "either",
+          "yield10": "up",
+          "dollar": "up"
+        },
+        "gain": [
+          "Banks (JPMorgan, Wells Fargo)",
+          "Retailers and restaurants (Home Depot, McDonald's)"
+        ],
+        "lose": [
+          "Rate-sensitive stocks: homebuilders, real estate, utilities, small caps"
+        ]
+      }
     },
     {
       "id": "oil_spike",
       "title": "Oil prices surge or OPEC+ cuts supply",
-      "when": ["\\b(oil|crude|Brent|WTI|OPEC\\+?)\\b", "\\b(surges?|soars?|jumps?|spikes?|rall(y|ies|ied)|climbs?|highest|cuts? (output|production|supply)|production cuts?|output cuts?|supply cuts?|supply shock)\\b"],
-      "unless": ["\\b(falls?|fell|slumps?|plunges?|tumbles?|lowest|drops?|raises? output|boosts? output)\\b"],
+      "when": [
+        "\\b(oil|crude|Brent|WTI|OPEC\\+?)\\b",
+        "\\b(surges?|soars?|jumps?|spikes?|rall(y|ies|ied)|climbs?|highest|cuts? (output|production|supply)|production cuts?|output cuts?|supply cuts?|supply shock)\\b"
+      ],
+      "unless": [
+        "\\b(falls?|fell|slumps?|plunges?|tumbles?|lowest|drops?|raises? output|boosts? output)\\b"
+      ],
       "likely": [
         "Petrol, diesel and cooking gas prices rise after a few weeks.",
         "Inflation fears grow, so central banks hold off on rate cuts.",
@@ -316,17 +809,57 @@
         "A lasting rise if no real supply is lost: spikes on fear alone often reverse within weeks."
       ],
       "watch": [
-        {"symbol": "BZ=F", "name": "Brent oil", "expect": "up", "why": "the move itself"},
-        {"symbol": "INR=X", "name": "USD/INR", "expect": "up", "why": "India's import bill grows"},
-        {"symbol": "^GSPC", "name": "S&P 500", "expect": "down", "why": "higher costs and inflation"}
+        {
+          "symbol": "BZ=F",
+          "name": "Brent oil",
+          "expect": "up",
+          "why": "the move itself"
+        },
+        {
+          "symbol": "INR=X",
+          "name": "USD/INR",
+          "expect": "up",
+          "why": "India's import bill grows"
+        },
+        {
+          "symbol": "^GSPC",
+          "name": "S&P 500",
+          "expect": "down",
+          "why": "higher costs and inflation"
+        }
       ],
       "south_asia": "Nepal imports all of its fuel through Nepal Oil Corporation, bought from Indian Oil. NOC usually raises pump prices within weeks, which feeds into transport and food prices and widens the trade deficit.",
-      "precedent": "March 2022: after Russia invaded Ukraine, Brent briefly neared 139 dollars a barrel and global inflation hit multi-decade highs."
+      "precedent": "March 2022: after Russia invaded Ukraine, Brent briefly neared 139 dollars a barrel and global inflation hit multi-decade highs.",
+      "us": {
+        "note": "Higher fuel costs hit consumers and push inflation up, so US stocks usually dip while energy shares rise.",
+        "expect": {
+          "sp500": "down",
+          "nasdaq": "down",
+          "dow": "either",
+          "yield10": "up",
+          "dollar": "either"
+        },
+        "gain": [
+          "Oil producers (Exxon Mobil, Chevron, ConocoPhillips, Occidental)",
+          "Oil services (Schlumberger, Halliburton)",
+          "Defence (Lockheed Martin, Northrop Grumman) if conflict is the cause"
+        ],
+        "lose": [
+          "Airlines (Delta, United, American)",
+          "Cruise lines (Carnival, Royal Caribbean)",
+          "Truckers and delivery (FedEx, UPS)",
+          "Chemical makers (Dow, LyondellBasell)",
+          "Retailers as shoppers spend more on fuel"
+        ]
+      }
     },
     {
       "id": "oil_slump",
       "title": "Oil prices fall sharply or OPEC+ raises supply",
-      "when": ["\\b(oil|crude|Brent|WTI|OPEC\\+?)\\b", "\\b(falls?|fell|slumps?|plunges?|tumbles?|sinks?|lowest|drops?|raises? (output|production)|boosts? (output|production)|increases? (output|production)|output (hike|increase)|glut)\\b"],
+      "when": [
+        "\\b(oil|crude|Brent|WTI|OPEC\\+?)\\b",
+        "\\b(falls?|fell|slumps?|plunges?|tumbles?|sinks?|lowest|drops?|raises? (output|production)|boosts? (output|production)|increases? (output|production)|output (hike|increase)|glut)\\b"
+      ],
       "unless": [],
       "likely": [
         "Fuel prices ease after a few weeks, which lowers inflation.",
@@ -337,17 +870,52 @@
         "An instant drop at the pump: retailers pass on falls slowly."
       ],
       "watch": [
-        {"symbol": "BZ=F", "name": "Brent oil", "expect": "down", "why": "the move itself"},
-        {"symbol": "INR=X", "name": "USD/INR", "expect": "down", "why": "India's import bill shrinks"}
+        {
+          "symbol": "BZ=F",
+          "name": "Brent oil",
+          "expect": "down",
+          "why": "the move itself"
+        },
+        {
+          "symbol": "INR=X",
+          "name": "USD/INR",
+          "expect": "down",
+          "why": "India's import bill shrinks"
+        }
       ],
       "south_asia": "Good for Nepal: Nepal Oil Corporation can cut pump prices, easing transport and food costs and the trade deficit.",
-      "precedent": "April 2025: OPEC+ sped up output increases while US tariffs hit demand fears; Brent fell below 60 dollars for the first time since 2021."
+      "precedent": "April 2025: OPEC+ sped up output increases while US tariffs hit demand fears; Brent fell below 60 dollars for the first time since 2021.",
+      "us": {
+        "note": "Cheaper fuel helps consumers and lowers inflation, but energy shares fall; the S&P 500 is usually little changed.",
+        "expect": {
+          "sp500": "either",
+          "nasdaq": "either",
+          "dow": "either",
+          "yield10": "down",
+          "dollar": "either"
+        },
+        "gain": [
+          "Airlines (Delta, United)",
+          "Cruise lines (Carnival, Royal Caribbean)",
+          "Retailers and consumer stocks (Walmart, Amazon)",
+          "Truckers and delivery (FedEx, UPS)"
+        ],
+        "lose": [
+          "Oil producers (Exxon Mobil, Chevron, ConocoPhillips)",
+          "Shale drillers and oil services (Devon, Halliburton)"
+        ]
+      }
     },
     {
       "id": "tariffs_up",
       "title": "New tariffs or a trade war escalates",
-      "when": ["\\b(tariffs?|duties|trade war|import tax\\w*)\\b", "\\b(impos\\w*|new|rais\\w*|hikes?|slaps?|threat\\w*|announc\\w*|escalat\\w*|retaliat\\w*|doubles?|triples?|expands?|\\d+%)"],
-      "unless": ["\\b(cuts?|lower\\w*|remov\\w*|paus\\w*|suspend\\w*|truce|deal|exempt\\w*|delay\\w*|lifts?|scraps?|rolls? back|struck down)\\b"],
+      "when": [
+        "\\b(tariffs?|duties|trade war|import tax\\w*)\\b",
+        "\\b(impos\\w*|new|rais\\w*|hikes?|slaps?|threat\\w*|announc\\w*|escalat\\w*|retaliat\\w*|doubles?|triples?|expands?|\\d+%)"
+      ],
+      "unless": [
+        "\\b(cuts?|lower\\w*|remov\\w*|paus\\w*|suspend\\w*|truce|deal|exempt\\w*|delay\\w*|lifts?|scraps?|rolls? back|struck down)\\b"
+      ],
       "likely": [
         "Shares of companies that import a lot, or export to the targeted country, fall.",
         "The targeted country's currency weakens; safe havens like gold rise.",
@@ -358,17 +926,55 @@
         "The full tariff lasting unchanged: many recent tariffs were delayed, cut or exempted after talks."
       ],
       "watch": [
-        {"symbol": "^GSPC", "name": "S&P 500", "expect": "down", "why": "higher costs and slower trade"},
-        {"symbol": "GC=F", "name": "Gold", "expect": "up", "why": "safe haven"},
-        {"symbol": "CNY=X", "name": "USD/CNY", "expect": "up", "why": "if China is targeted, the yuan weakens"}
+        {
+          "symbol": "^GSPC",
+          "name": "S&P 500",
+          "expect": "down",
+          "why": "higher costs and slower trade"
+        },
+        {
+          "symbol": "GC=F",
+          "name": "Gold",
+          "expect": "up",
+          "why": "safe haven"
+        },
+        {
+          "symbol": "CNY=X",
+          "name": "USD/CNY",
+          "expect": "up",
+          "why": "if China is targeted, the yuan weakens"
+        }
       ],
       "south_asia": "If India is targeted, Indian exporters (textiles, gems, shrimp, pharma) and the rupee suffer, and the Nepali rupee follows through the peg. Nepal's own exports to the US, such as carpets and garments, are small but can be hit directly.",
-      "precedent": "2 April 2025: sweeping US tariffs sent the S&P 500 down about 12% in four trading days; it jumped 9.5% on 9 April when most were paused for 90 days."
+      "precedent": "2 April 2025: sweeping US tariffs sent the S&P 500 down about 12% in four trading days; it jumped 9.5% on 9 April when most were paused for 90 days.",
+      "us": {
+        "note": "New tariffs have been among the biggest drivers of US stocks since 2025: importers and companies with Asian supply chains fall most.",
+        "expect": {
+          "sp500": "down",
+          "nasdaq": "down",
+          "dow": "down",
+          "yield10": "either",
+          "dollar": "either"
+        },
+        "gain": [
+          "Domestic steel and aluminium makers (Nucor, Steel Dynamics, Alcoa) when metals are tariffed",
+          "Some US manufacturers facing less foreign competition"
+        ],
+        "lose": [
+          "Apple and other companies that make goods in China or India",
+          "Retailers that import a lot (Walmart, Target, Best Buy, Nike)",
+          "Car makers (GM, Ford, Tesla) and their parts suppliers",
+          "Farm exporters if others retaliate (Deere, ADM)"
+        ]
+      }
     },
     {
       "id": "tariffs_down",
       "title": "Tariffs are cut, paused or a trade deal is reached",
-      "when": ["\\b(tariffs?|duties|trade war|trade deal|trade agreement|trade pact|trade talks)\\b", "\\b(cuts?|lower\\w*|remov\\w*|paus\\w*|suspend\\w*|truce|deal|agreement|pact|exempt\\w*|delay\\w*|lifts?|scraps?|rolls? back|struck down|breakthrough)\\b"],
+      "when": [
+        "\\b(tariffs?|duties|trade war|trade deal|trade agreement|trade pact|trade talks)\\b",
+        "\\b(cuts?|lower\\w*|remov\\w*|paus\\w*|suspend\\w*|truce|deal|agreement|pact|exempt\\w*|delay\\w*|lifts?|scraps?|rolls? back|struck down|breakthrough)\\b"
+      ],
       "unless": [],
       "likely": [
         "Stocks rise, especially exporters, retailers and companies with supply chains in the countries involved.",
@@ -378,16 +984,48 @@
         "All tariffs disappearing: deals usually keep some in place."
       ],
       "watch": [
-        {"symbol": "^GSPC", "name": "S&P 500", "expect": "up", "why": "lower costs and less uncertainty"},
-        {"symbol": "^HSI", "name": "Hang Seng", "expect": "up", "why": "if China is involved"}
+        {
+          "symbol": "^GSPC",
+          "name": "S&P 500",
+          "expect": "up",
+          "why": "lower costs and less uncertainty"
+        },
+        {
+          "symbol": "^HSI",
+          "name": "Hang Seng",
+          "expect": "up",
+          "why": "if China is involved"
+        }
       ],
       "south_asia": "An India deal helps Indian exporters and the rupee, which carries over to Nepal through the peg.",
-      "precedent": "12 May 2025: a 90-day US-China tariff truce lifted the S&P 500 3.3% and the Nasdaq 4.4% in a day."
+      "precedent": "12 May 2025: a 90-day US-China tariff truce lifted the S&P 500 3.3% and the Nasdaq 4.4% in a day.",
+      "us": {
+        "note": "Tariff relief has produced some of the biggest one-day rallies in US stocks.",
+        "expect": {
+          "sp500": "up",
+          "nasdaq": "up",
+          "dow": "up",
+          "yield10": "either",
+          "dollar": "either"
+        },
+        "gain": [
+          "Apple, Nike and retailers with Asian supply chains (Walmart, Target, Best Buy)",
+          "Car makers (GM, Ford)",
+          "Chipmakers (Nvidia, AMD) on China access",
+          "Farm exporters (Deere, ADM)"
+        ],
+        "lose": [
+          "Domestic steel and aluminium makers (Nucor, Alcoa)"
+        ]
+      }
     },
     {
       "id": "chip_controls",
       "title": "New chip export controls",
-      "when": ["\\b(export (controls?|curbs?|bans?|restrictions?|rules)|chip bans?|blacklist\\w*|entity list|restrict\\w*|bans?)\\b", "\\b(chips?|semiconductors?|Nvidia|AMD|ASML|TSMC|GPUs?|AI chips?|rare earths?|gallium|germanium)\\b"],
+      "when": [
+        "\\b(export (controls?|curbs?|bans?|restrictions?|rules)|chip bans?|blacklist\\w*|entity list|restrict\\w*|bans?)\\b",
+        "\\b(chips?|semiconductors?|Nvidia|AMD|ASML|TSMC|GPUs?|AI chips?|rare earths?|gallium|germanium)\\b"
+      ],
       "unless": [],
       "likely": [
         "Chipmakers that sell to China, such as Nvidia, AMD and ASML, dip on lost sales.",
@@ -398,17 +1036,50 @@
         "A lasting hit to AI chip demand: sales elsewhere have so far made up for China."
       ],
       "watch": [
-        {"symbol": "NVDA", "name": "Nvidia", "expect": "down", "why": "China sales at risk"},
-        {"symbol": "^SOX", "name": "Chip index", "expect": "down", "why": "the whole sector"}
+        {
+          "symbol": "NVDA",
+          "name": "Nvidia",
+          "expect": "down",
+          "why": "China sales at risk"
+        },
+        {
+          "symbol": "^SOX",
+          "name": "Chip index",
+          "expect": "down",
+          "why": "the whole sector"
+        }
       ],
       "south_asia": "Small for Nepal. India gains as an alternative place for chip assembly and electronics manufacturing.",
-      "precedent": "China answered US chip rules with limits on gallium and germanium exports in 2023 and a ban on sales of them to the US in December 2024."
+      "precedent": "China answered US chip rules with limits on gallium and germanium exports in 2023 and a ban on sales of them to the US in December 2024.",
+      "us": {
+        "note": "Mostly a chip-stock story: the Nasdaq and the Philadelphia chip index feel it most.",
+        "expect": {
+          "sp500": "either",
+          "nasdaq": "down",
+          "dow": "either",
+          "yield10": "either",
+          "dollar": "either"
+        },
+        "gain": [
+          "US chip equipment for domestic plants (Applied Materials) if rules favour US factories"
+        ],
+        "lose": [
+          "Nvidia and AMD (lost China sales)",
+          "Chip-equipment makers with big China sales (Lam Research, KLA, Applied Materials)",
+          "Qualcomm and Micron if China retaliates"
+        ]
+      }
     },
     {
       "id": "sanctions",
       "title": "New sanctions on a major economy",
-      "when": ["\\bsanction\\w*", "\\b(Russia\\w*|Iran\\w*|Venezuela\\w*|China|Chinese|oil|Rosneft|Lukoil|tankers?|shadow fleet)\\b"],
-      "unless": ["\\b(lift\\w*|eas\\w*|remov\\w*|relief)\\b"],
+      "when": [
+        "\\bsanction\\w*",
+        "\\b(Russia\\w*|Iran\\w*|Venezuela\\w*|China|Chinese|oil|Rosneft|Lukoil|tankers?|shadow fleet)\\b"
+      ],
+      "unless": [
+        "\\b(lift\\w*|eas\\w*|remov\\w*|relief)\\b"
+      ],
       "likely": [
         "Oil rises if the sanctions really threaten supply; shipping and insurance costs go up.",
         "Sanctioned exports find new buyers at a discount, often through third countries.",
@@ -418,16 +1089,47 @@
         "Exports stopping altogether: most past sanctions rerouted trade rather than ending it."
       ],
       "watch": [
-        {"symbol": "BZ=F", "name": "Brent oil", "expect": "up", "why": "if oil supply is targeted"},
-        {"symbol": "GC=F", "name": "Gold", "expect": "up", "why": "central banks buy gold to avoid sanction risk"}
+        {
+          "symbol": "BZ=F",
+          "name": "Brent oil",
+          "expect": "up",
+          "why": "if oil supply is targeted"
+        },
+        {
+          "symbol": "GC=F",
+          "name": "Gold",
+          "expect": "up",
+          "why": "central banks buy gold to avoid sanction risk"
+        }
       ],
       "south_asia": "India buys a lot of discounted Russian oil; sanctions on Russian oil can raise India's fuel import bill and so Nepal's fuel prices.",
-      "precedent": "October 2025: US sanctions on Rosneft and Lukoil lifted Brent about 5% in a day, and Indian refiners cut purchases of Russian oil."
+      "precedent": "October 2025: US sanctions on Rosneft and Lukoil lifted Brent about 5% in a day, and Indian refiners cut purchases of Russian oil.",
+      "us": {
+        "note": "Usually small for US stocks unless oil supply is threatened.",
+        "expect": {
+          "sp500": "either",
+          "nasdaq": "either",
+          "dow": "either",
+          "yield10": "either",
+          "dollar": "either"
+        },
+        "gain": [
+          "US oil producers (Exxon Mobil, Chevron) if oil rises",
+          "Tanker companies (Frontline, Scorpio Tankers) as shipping gets longer and dearer"
+        ],
+        "lose": [
+          "Airlines if oil rises",
+          "US companies with business in the sanctioned country"
+        ]
+      }
     },
     {
       "id": "bank_stress",
       "title": "A bank fails or banking stress spreads",
-      "when": ["\\b(banks?|banking|lender)\\b", "\\b(collaps\\w*|fail\\w*|runs?|rescu\\w*|bailout|insolven\\w*|seiz\\w*|crisis|contagion|deposit flight|takeover by regulators)\\b"],
+      "when": [
+        "\\b(banks?|banking|lender)\\b",
+        "\\b(collaps\\w*|fail\\w*|runs?|rescu\\w*|bailout|insolven\\w*|seiz\\w*|crisis|contagion|deposit flight|takeover by regulators)\\b"
+      ],
       "unless": [],
       "likely": [
         "Bank shares fall broadly, smaller and regional banks the most.",
@@ -438,17 +1140,55 @@
         "A 2008-style crisis: regulators now step in within days with guarantees and emergency loans."
       ],
       "watch": [
-        {"symbol": "KRE", "name": "US regional banks", "expect": "down", "why": "fear of contagion"},
-        {"symbol": "GC=F", "name": "Gold", "expect": "up", "why": "safe haven"},
-        {"symbol": "^TNX", "name": "US 10Y yield", "expect": "down", "why": "money flows into Treasuries", "suffix": "%"}
+        {
+          "symbol": "KRE",
+          "name": "US regional banks",
+          "expect": "down",
+          "why": "fear of contagion"
+        },
+        {
+          "symbol": "GC=F",
+          "name": "Gold",
+          "expect": "up",
+          "why": "safe haven"
+        },
+        {
+          "symbol": "^TNX",
+          "name": "US 10Y yield",
+          "expect": "down",
+          "why": "money flows into Treasuries",
+          "suffix": "%"
+        }
       ],
       "south_asia": "Usually little direct effect on Nepali banks, which have small foreign exposure.",
-      "precedent": "March 2023: Silicon Valley Bank failed; US regional bank shares fell about 30% that month, the Fed opened an emergency lending programme within days, and UBS took over Credit Suisse."
+      "precedent": "March 2023: Silicon Valley Bank failed; US regional bank shares fell about 30% that month, the Fed opened an emergency lending programme within days, and UBS took over Credit Suisse.",
+      "us": {
+        "note": "Banking scares hit US financial stocks hardest and push money into Treasuries; big banks can gain deposits from smaller ones.",
+        "expect": {
+          "sp500": "down",
+          "nasdaq": "down",
+          "dow": "down",
+          "yield10": "down",
+          "dollar": "either"
+        },
+        "gain": [
+          "Biggest banks as deposits move to safety (JPMorgan)",
+          "Treasuries and gold"
+        ],
+        "lose": [
+          "Regional banks (KRE index, Western Alliance, Zions)",
+          "Commercial-property lenders and REITs",
+          "Private-credit firms if they are involved (Blue Owl, Apollo)"
+        ]
+      }
     },
     {
       "id": "crypto_crash",
       "title": "Crypto crash, hack or exchange failure",
-      "when": ["\\b(bitcoin|crypto\\w*|ether(eum)?|stablecoin|Binance|Coinbase|token)\\b", "\\b(crash\\w*|plung\\w*|hack\\w*|collaps\\w*|liquidat\\w*|tumbl\\w*|sell-?off|bans?|depeg\\w*|insolven\\w*|exploit\\w*|wiped out)\\b"],
+      "when": [
+        "\\b(bitcoin|crypto\\w*|ether(eum)?|stablecoin|Binance|Coinbase|token)\\b",
+        "\\b(crash\\w*|plung\\w*|hack\\w*|collaps\\w*|liquidat\\w*|tumbl\\w*|sell-?off|bans?|depeg\\w*|insolven\\w*|exploit\\w*|wiped out)\\b"
+      ],
       "unless": [],
       "likely": [
         "Forced selling of borrowed positions (liquidations) makes the fall bigger within hours.",
@@ -459,16 +1199,46 @@
         "Lasting damage to big banks or the economy: crypto is still small next to them."
       ],
       "watch": [
-        {"symbol": "BTC-USD", "name": "Bitcoin", "expect": "down", "why": "the move itself"},
-        {"symbol": "COIN", "name": "Coinbase", "expect": "down", "why": "trading and confidence"}
+        {
+          "symbol": "BTC-USD",
+          "name": "Bitcoin",
+          "expect": "down",
+          "why": "the move itself"
+        },
+        {
+          "symbol": "COIN",
+          "name": "Coinbase",
+          "expect": "down",
+          "why": "trading and confidence"
+        }
       ],
       "south_asia": "Crypto trading is illegal in Nepal, so the direct effect is small.",
-      "precedent": "November 2022: the collapse of the FTX exchange sent bitcoin down about 25% in a week, to around 15,500 dollars."
+      "precedent": "November 2022: the collapse of the FTX exchange sent bitcoin down about 25% in a week, to around 15,500 dollars.",
+      "us": {
+        "note": "Mostly contained to crypto-linked stocks; the S&P 500 rarely moves much.",
+        "expect": {
+          "sp500": "either",
+          "nasdaq": "either",
+          "dow": "either",
+          "yield10": "either",
+          "dollar": "either"
+        },
+        "gain": [],
+        "lose": [
+          "Coinbase, Robinhood",
+          "Strategy (MicroStrategy) and other bitcoin-holding companies",
+          "Bitcoin miners (MARA, Riot)",
+          "Bitcoin ETFs (IBIT)"
+        ]
+      }
     },
     {
       "id": "downgrade",
       "title": "A country's credit rating is cut",
-      "when": ["\\b(downgrad\\w*|rating cut|cuts? .{0,30}rating|strips? .{0,20}(AAA|rating))", "\\b(Moody's|S&P|Fitch|credit rating|sovereign|debt|AAA|outlook)\\b"],
+      "when": [
+        "\\b(downgrad\\w*|rating cut|cuts? .{0,30}rating|strips? .{0,20}(AAA|rating))",
+        "\\b(Moody's|S&P|Fitch|credit rating|sovereign|debt|AAA|outlook)\\b"
+      ],
       "unless": [],
       "likely": [
         "That country's bond yields rise a little and its currency dips.",
@@ -478,16 +1248,46 @@
         "A lasting sell-off of US Treasuries: there is still no real substitute for them."
       ],
       "watch": [
-        {"symbol": "^TNX", "name": "US 10Y yield", "expect": "up", "why": "if the US is downgraded", "suffix": "%"},
-        {"symbol": "GC=F", "name": "Gold", "expect": "up", "why": "safe haven"}
+        {
+          "symbol": "^TNX",
+          "name": "US 10Y yield",
+          "expect": "up",
+          "why": "if the US is downgraded",
+          "suffix": "%"
+        },
+        {
+          "symbol": "GC=F",
+          "name": "Gold",
+          "expect": "up",
+          "why": "safe haven"
+        }
       ],
       "south_asia": "For a downgrade of India, the rupee and Indian shares can dip, which the Nepali rupee follows.",
-      "precedent": "16 May 2025: Moody's took away the US's last AAA rating. The 30-year Treasury yield briefly topped 5% and stocks dipped, then recovered within days."
+      "precedent": "16 May 2025: Moody's took away the US's last AAA rating. The 30-year Treasury yield briefly topped 5% and stocks dipped, then recovered within days.",
+      "us": {
+        "note": "A US downgrade causes a short dip in stocks and a rise in long-term yields; past ones faded within days.",
+        "expect": {
+          "sp500": "down",
+          "nasdaq": "down",
+          "dow": "down",
+          "yield10": "up",
+          "dollar": "either"
+        },
+        "gain": [
+          "Gold miners (Newmont)"
+        ],
+        "lose": [
+          "Rate-sensitive stocks (homebuilders, utilities, real estate)"
+        ]
+      }
     },
     {
       "id": "recession",
       "title": "Economy shrinks or recession fears rise",
-      "when": ["\\b(GDP|economy|economic growth|output)\\b", "\\b(contract\\w*|shrinks?|shrank|recession|slump\\w*|negative growth|stagnat\\w*|slowest)\\b"],
+      "when": [
+        "\\b(GDP|economy|economic growth|output)\\b",
+        "\\b(contract\\w*|shrinks?|shrank|recession|slump\\w*|negative growth|stagnat\\w*|slowest)\\b"
+      ],
       "unless": [],
       "likely": [
         "Bets on rate cuts rise: bond yields fall and the currency weakens.",
@@ -498,17 +1298,55 @@
         "A full-blown recession from one bad quarter: the first estimate is often revised."
       ],
       "watch": [
-        {"symbol": "^TNX", "name": "US 10Y yield", "expect": "down", "why": "if it's the US", "suffix": "%"},
-        {"symbol": "^GSPC", "name": "S&P 500", "expect": "down", "why": "lower profits ahead"},
-        {"symbol": "HG=F", "name": "Copper", "expect": "down", "why": "less industrial demand"}
+        {
+          "symbol": "^TNX",
+          "name": "US 10Y yield",
+          "expect": "down",
+          "why": "if it's the US",
+          "suffix": "%"
+        },
+        {
+          "symbol": "^GSPC",
+          "name": "S&P 500",
+          "expect": "down",
+          "why": "lower profits ahead"
+        },
+        {
+          "symbol": "HG=F",
+          "name": "Copper",
+          "expect": "down",
+          "why": "less industrial demand"
+        }
       ],
       "south_asia": "A slowdown in India or the Gulf matters most for Nepal: they are where most remittances, a quarter of Nepal's economy, come from.",
-      "precedent": "Q1 2025: US GDP shrank in the first estimate because of a rush of imports before tariffs; stocks dipped but recovered within weeks."
+      "precedent": "Q1 2025: US GDP shrank in the first estimate because of a rush of imports before tariffs; stocks dipped but recovered within weeks.",
+      "us": {
+        "note": "Recession fears hit cyclical US stocks hard; money moves into Treasuries and defensive companies.",
+        "expect": {
+          "sp500": "down",
+          "nasdaq": "down",
+          "dow": "down",
+          "yield10": "down",
+          "dollar": "either"
+        },
+        "gain": [
+          "Defensive stocks: health care (Johnson & Johnson, UnitedHealth), consumer staples (Procter & Gamble, Coca-Cola, Walmart), utilities",
+          "Treasuries and gold"
+        ],
+        "lose": [
+          "Banks (JPMorgan, Citigroup)",
+          "Industrials (Caterpillar), car makers (GM, Ford)",
+          "Travel and leisure (Delta, Marriott, Booking)",
+          "Small caps (Russell 2000)"
+        ]
+      }
     },
     {
       "id": "shutdown",
       "title": "US government shutdown or debt-ceiling fight",
-      "when": ["\\b(government shutdown|shutdown|debt ceiling|debt limit|funding lapse)\\b"],
+      "when": [
+        "\\b(government shutdown|shutdown|debt ceiling|debt limit|funding lapse)\\b"
+      ],
       "unless": [],
       "likely": [
         "Official US data releases are delayed, which makes the Fed's job harder.",
@@ -519,17 +1357,47 @@
         "An actual US default: Congress has always raised or suspended the limit in time."
       ],
       "watch": [
-        {"symbol": "^GSPC", "name": "S&P 500", "expect": "either", "why": "usually little reaction"},
-        {"symbol": "GC=F", "name": "Gold", "expect": "up", "why": "mild safe-haven buying"}
+        {
+          "symbol": "^GSPC",
+          "name": "S&P 500",
+          "expect": "either",
+          "why": "usually little reaction"
+        },
+        {
+          "symbol": "GC=F",
+          "name": "Gold",
+          "expect": "up",
+          "why": "mild safe-haven buying"
+        }
       ],
       "south_asia": "Little direct effect on Nepal or India.",
-      "precedent": "1 October to 12 November 2025: the longest US government shutdown on record, 43 days. Stocks still rose over the period."
+      "precedent": "1 October to 12 November 2025: the longest US government shutdown on record, 43 days. Stocks still rose over the period.",
+      "us": {
+        "note": "US stocks usually shrug off shutdowns; a debt-ceiling fight near the deadline is the real risk.",
+        "expect": {
+          "sp500": "either",
+          "nasdaq": "either",
+          "dow": "either",
+          "yield10": "either",
+          "dollar": "either"
+        },
+        "gain": [],
+        "lose": [
+          "Government contractors (Booz Allen, Leidos)",
+          "Companies waiting for government approvals (for example new drugs or IPOs)"
+        ]
+      }
     },
     {
       "id": "conflict",
       "title": "War or military escalation",
-      "when": ["\\b(war|strikes?|attack\\w*|missiles?|invasion|invades?|military|troops|airstrikes?|clash\\w*|escalat\\w*|blockade|drone strikes?)\\b", "\\b(Iran|Israel|Russia|Ukraine|Taiwan|China|Middle East|Hormuz|Red Sea|Houthi\\w*|Gulf|Saudi|India|Pakistan|North Korea|Venezuela)\\b"],
-      "unless": ["\\b(ceasefire|peace (deal|talks|agreement)|truce)\\b"],
+      "when": [
+        "\\b(war|strikes?|attack\\w*|missiles?|invasion|invades?|military|troops|airstrikes?|clash\\w*|escalat\\w*|blockade|drone strikes?)\\b",
+        "\\b(Iran|Israel|Russia|Ukraine|Taiwan|China|Middle East|Hormuz|Red Sea|Houthi\\w*|Gulf|Saudi|India|Pakistan|North Korea|Venezuela)\\b"
+      ],
+      "unless": [
+        "\\b(ceasefire|peace (deal|talks|agreement)|truce)\\b"
+      ],
       "likely": [
         "Safe havens rise: gold, US Treasuries, the dollar, the Swiss franc and often the yen.",
         "Oil jumps if fighting is near supply routes: about a fifth of the world's oil passes the Strait of Hormuz.",
@@ -539,17 +1407,55 @@
         "Lasting market damage: most geopolitical shocks fade within weeks unless they cut oil supply or slow the world economy."
       ],
       "watch": [
-        {"symbol": "GC=F", "name": "Gold", "expect": "up", "why": "safe haven"},
-        {"symbol": "BZ=F", "name": "Brent oil", "expect": "up", "why": "supply fears"},
-        {"symbol": "^GSPC", "name": "S&P 500", "expect": "down", "why": "risk-off"}
+        {
+          "symbol": "GC=F",
+          "name": "Gold",
+          "expect": "up",
+          "why": "safe haven"
+        },
+        {
+          "symbol": "BZ=F",
+          "name": "Brent oil",
+          "expect": "up",
+          "why": "supply fears"
+        },
+        {
+          "symbol": "^GSPC",
+          "name": "S&P 500",
+          "expect": "down",
+          "why": "risk-off"
+        }
       ],
       "south_asia": "Conflict in the Gulf matters a lot for Nepal: over a million Nepalis work there, and higher oil prices raise Nepal's fuel costs. India-Pakistan tension hits the rupee and Indian shares.",
-      "precedent": "13 June 2025: Israel's strikes on Iran lifted Brent about 7% in a day; it gave all of it back within two weeks after a ceasefire, once the Strait of Hormuz stayed open."
+      "precedent": "13 June 2025: Israel's strikes on Iran lifted Brent about 7% in a day; it gave all of it back within two weeks after a ceasefire, once the Strait of Hormuz stayed open.",
+      "us": {
+        "note": "US stocks usually dip for days, not months, unless oil supply is cut. Money goes to Treasuries, gold and the dollar.",
+        "expect": {
+          "sp500": "down",
+          "nasdaq": "down",
+          "dow": "down",
+          "yield10": "either",
+          "dollar": "up"
+        },
+        "gain": [
+          "Defence (Lockheed Martin, Northrop Grumman, RTX, General Dynamics)",
+          "Oil producers (Exxon Mobil, Chevron)",
+          "Cybersecurity (CrowdStrike, Palo Alto Networks)",
+          "Gold miners (Newmont)"
+        ],
+        "lose": [
+          "Airlines (Delta, United)",
+          "Cruise lines and travel (Carnival, Booking)",
+          "Companies with big business in the region"
+        ]
+      }
     },
     {
       "id": "ceasefire",
       "title": "Ceasefire or peace deal",
-      "when": ["\\b(ceasefire|cease-fire|peace (deal|talks|agreement|plan)|truce|armistice)\\b"],
+      "when": [
+        "\\b(ceasefire|cease-fire|peace (deal|talks|agreement|plan)|truce|armistice)\\b"
+      ],
       "unless": [],
       "likely": [
         "The war premium in oil and gold shrinks: both tend to dip.",
@@ -559,16 +1465,48 @@
         "Prices falling back fully if the deal looks fragile."
       ],
       "watch": [
-        {"symbol": "BZ=F", "name": "Brent oil", "expect": "down", "why": "lower supply risk"},
-        {"symbol": "GC=F", "name": "Gold", "expect": "down", "why": "less need for safety"}
+        {
+          "symbol": "BZ=F",
+          "name": "Brent oil",
+          "expect": "down",
+          "why": "lower supply risk"
+        },
+        {
+          "symbol": "GC=F",
+          "name": "Gold",
+          "expect": "down",
+          "why": "less need for safety"
+        }
       ],
       "south_asia": "Lower oil prices help Nepal's fuel bill; calm in the Gulf protects remittances.",
-      "precedent": "24 June 2025: the Israel-Iran ceasefire took Brent back below where it was before the fighting."
+      "precedent": "24 June 2025: the Israel-Iran ceasefire took Brent back below where it was before the fighting.",
+      "us": {
+        "note": "Relief for US stocks, mostly through lower oil prices.",
+        "expect": {
+          "sp500": "up",
+          "nasdaq": "up",
+          "dow": "up",
+          "yield10": "either",
+          "dollar": "either"
+        },
+        "gain": [
+          "Airlines (Delta, United)",
+          "Cruise lines and travel (Carnival, Booking)"
+        ],
+        "lose": [
+          "Defence (Lockheed Martin, Northrop Grumman)",
+          "Oil producers (Exxon Mobil, Chevron)"
+        ]
+      }
     },
     {
-      "id": "gold_record", "weight": 1.5,
+      "id": "gold_record",
+      "weight": 1.5,
       "title": "Gold hits a record high",
-      "when": ["\\bgold\\b", "\\b(record|all-time high|fresh high|new high|tops? \\$?[\\d,]+)\\b"],
+      "when": [
+        "\\bgold\\b",
+        "\\b(record|all-time high|fresh high|new high|tops? \\$?[\\d,]+)\\b"
+      ],
       "unless": [],
       "likely": [
         "Usually a sign of worry: about inflation, the dollar, debt or conflict.",
@@ -579,16 +1517,45 @@
         "A steady rise: record runs often see sharp 5 to 10% pullbacks."
       ],
       "watch": [
-        {"symbol": "GC=F", "name": "Gold", "expect": "up", "why": "the move itself"},
-        {"symbol": "DX-Y.NYB", "name": "Dollar index", "expect": "down", "why": "gold often rises when the dollar falls"}
+        {
+          "symbol": "GC=F",
+          "name": "Gold",
+          "expect": "up",
+          "why": "the move itself"
+        },
+        {
+          "symbol": "DX-Y.NYB",
+          "name": "Dollar index",
+          "expect": "down",
+          "why": "gold often rises when the dollar falls"
+        }
       ],
       "south_asia": "Nepal's gold price, set daily by the gold dealers' federation, follows the world price and the rupee, so jewellery and wedding gold get dearer straight away.",
-      "precedent": "2025: gold rose more than 50% in the year, passing 4,000 dollars an ounce in October, driven by central-bank buying and worries about the dollar."
+      "precedent": "2025: gold rose more than 50% in the year, passing 4,000 dollars an ounce in October, driven by central-bank buying and worries about the dollar.",
+      "us": {
+        "note": "Not a direct driver of US stocks, but a sign investors are hedging against inflation, debt or a weaker dollar.",
+        "expect": {
+          "sp500": "either",
+          "nasdaq": "either",
+          "dow": "either",
+          "yield10": "either",
+          "dollar": "down"
+        },
+        "gain": [
+          "Gold miners (Newmont, Barrick)",
+          "Gold ETFs (GLD)"
+        ],
+        "lose": []
+      }
     },
     {
-      "id": "bigtech_earnings", "weight": 1.5,
+      "id": "bigtech_earnings",
+      "weight": 1.5,
       "title": "Results from a giant tech company",
-      "when": ["\\b(Nvidia|Apple|Microsoft|Alphabet|Google|Amazon|Meta|Tesla|Broadcom|TSMC|Netflix)\\b", "\\b(earnings|results|quarterly|revenue|profit|guidance|forecast|outlook|sales)\\b"],
+      "when": [
+        "\\b(Nvidia|Apple|Microsoft|Alphabet|Google|Amazon|Meta|Tesla|Broadcom|TSMC|Netflix)\\b",
+        "\\b(earnings|results|quarterly|revenue|profit|guidance|forecast|outlook|sales)\\b"
+      ],
       "unless": [],
       "likely": [
         "A big move in the company's shares: 5 to 10% in a day is common for Nvidia, Meta and Tesla.",
@@ -600,11 +1567,65 @@
         "The move being decided by profit alone: spending plans on AI and next-quarter guidance usually matter more."
       ],
       "watch": [
-        {"symbol": "^IXIC", "name": "Nasdaq", "expect": "either", "why": "follows the giants"},
-        {"symbol": "^SOX", "name": "Chip index", "expect": "either", "why": "if AI spending plans change"}
+        {
+          "symbol": "^IXIC",
+          "name": "Nasdaq",
+          "expect": "either",
+          "why": "follows the giants"
+        },
+        {
+          "symbol": "^SOX",
+          "name": "Chip index",
+          "expect": "either",
+          "why": "if AI spending plans change"
+        }
       ],
       "south_asia": "Big tech spending plans affect Indian IT services companies and the Nifty IT index.",
-      "precedent": "27 January 2025: news of China's cheap DeepSeek AI model wiped about 590 billion dollars off Nvidia in a day, the biggest one-day loss for any company; AI-spending signals move these stocks more than profits."
+      "precedent": "27 January 2025: news of China's cheap DeepSeek AI model wiped about 590 billion dollars off Nvidia in a day, the biggest one-day loss for any company; AI-spending signals move these stocks more than profits.",
+      "us": {
+        "note": "The giants are about a third of the S&P 500, so one result can move the whole index; AI spending plans matter most.",
+        "expect": {
+          "sp500": "either",
+          "nasdaq": "up",
+          "dow": "either",
+          "yield10": "either",
+          "dollar": "either"
+        },
+        "gain": [
+          "If AI spending rises: Nvidia, Broadcom, AMD, Micron, data-centre power and cooling (Vistra, Constellation, Vertiv)"
+        ],
+        "lose": [
+          "If AI spending is cut: the same chip and power names fall together"
+        ]
+      }
+    }
+  ],
+  "us_markets": [
+    {
+      "key": "sp500",
+      "symbol": "^GSPC",
+      "name": "S&P 500"
+    },
+    {
+      "key": "nasdaq",
+      "symbol": "^IXIC",
+      "name": "Nasdaq"
+    },
+    {
+      "key": "dow",
+      "symbol": "^DJI",
+      "name": "Dow Jones"
+    },
+    {
+      "key": "yield10",
+      "symbol": "^TNX",
+      "name": "US 10Y yield",
+      "suffix": "%"
+    },
+    {
+      "key": "dollar",
+      "symbol": "DX-Y.NYB",
+      "name": "Dollar index"
     }
   ]
 }

@@ -116,6 +116,14 @@ def live_moves(data: dict) -> dict:
 MARK = {"as-expected": " ✓ as usual", "opposite": " ✗ other way so far", "flat": " (flat)"}
 
 
+def move_line(w: dict) -> str:
+    usual = {"up": "usually ↑", "down": "usually ↓"}.get(w.get("expect"), "either way")
+    today = ""
+    if w.get("change") is not None:
+        today = f", today {'▲' if w['change'] >= 0 else '▼'}{abs(w['change']):.2f}%{MARK.get(w.get('verdict'), '')}"
+    return f"  {h(w['name'])} ({usual}{today})"
+
+
 def impact_block(data: dict, full: bool = False, moves: dict | None = None) -> str:
     """What it means: each market-moving event with what usually follows. full=True for /impact."""
     events = data.get("events") or []
@@ -130,22 +138,33 @@ def impact_block(data: dict, full: bool = False, moves: dict | None = None) -> s
         parts.append("")
         parts.append(f'<a href="{html.escape(s["link"], quote=True)}">{h(s["title"])}</a>')
         parts.append(f"<i>Pattern: {h(pb['title'])}</i>")
-        likely = pb.get("likely", [])[: 4 if full else 2]
-        parts += [f"▲ Likely: {h(x)}" for x in likely]
+        us = pb.get("us") or {}
+        live = (moves or {}).get(pb["id"]) or {}
+        # The US market first
+        if us.get("note"):
+            parts.append(f"🇺🇸 <b>US market:</b> {h(us['note'])}")
+        if full:
+            rows = live.get("us") or [{**m, "expect": (us.get("expect") or {}).get(m["key"], "either")}
+                                      for m in data.get("us_markets") or []]
+            parts += [move_line(w) for w in rows]
+        n = None if full else 2
+        if us.get("gain"):
+            parts.append("📈 Likely to gain: " + h("; ".join(us["gain"][:n])))
+        if us.get("lose"):
+            parts.append("📉 Likely to lose: " + h("; ".join(us["lose"][:n])))
+        # Then the wider picture
+        parts += [f"▲ Likely: {h(x)}" for x in pb.get("likely", [])[: 4 if full else 1]]
         parts += [f"▽ Less likely: {h(x)}" for x in pb.get("unlikely", [])[: 2 if full else 1]]
-        if full and pb.get("watch"):
-            arrows = {"up": "usually ↑", "down": "usually ↓"}
-            rows = (moves or {}).get(pb["id"]) or pb["watch"]
-            parts.append("Watch:")
-            for w in rows:
-                today = ""
-                if w.get("change") is not None:
-                    today = f", today {'▲' if w['change'] >= 0 else '▼'}{abs(w['change']):.2f}%{MARK.get(w.get('verdict'), '')}"
-                parts.append(f"  {h(w['name'])} ({arrows.get(w.get('expect'), 'either way')}{today})")
-        if full and pb.get("south_asia"):
-            parts.append(f"Nepal: {h(pb['south_asia'])}")
-        if full and pb.get("precedent"):
-            parts.append(f"Last time: {h(pb['precedent'])}")
+        if full:
+            core = {m["symbol"] for m in data.get("us_markets") or []}
+            other = live.get("watch") or [w for w in pb.get("watch", []) if w["symbol"] not in core]
+            if other:
+                parts.append("Other markets:")
+                parts += [move_line(w) for w in other]
+            if pb.get("south_asia"):
+                parts.append(f"Nepal &amp; South Asia: {h(pb['south_asia'])}")
+            if pb.get("precedent"):
+                parts.append(f"Last time: {h(pb['precedent'])}")
     parts.append("")
     parts.append(f"<i>{h(data.get('disclaimer') or '')}</i>")
     return "\n".join(parts)

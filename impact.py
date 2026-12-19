@@ -15,7 +15,7 @@ import json
 import re
 from pathlib import Path
 
-PUBLIC = ("id", "title", "likely", "unlikely", "watch", "south_asia", "precedent")
+PUBLIC = ("id", "title", "us", "likely", "unlikely", "watch", "south_asia", "precedent")
 
 
 class Impact:
@@ -25,6 +25,7 @@ class Impact:
         self.playbooks: list[dict] = []
         self.by_id: dict[str, dict] = {}
         self.disclaimer = ""
+        self.us_markets: list[dict] = []
         self.compiled: list[tuple[dict, list[re.Pattern], list[re.Pattern]]] = []
         self.reload()
 
@@ -48,6 +49,7 @@ class Impact:
                 compiled.append((pb, when, unless))
         self.mtime = mtime
         self.disclaimer = data.get("disclaimer", "")
+        self.us_markets = data.get("us_markets", [])
         self.compiled = compiled
         self.playbooks = [pb for pb, _, _ in compiled]
         self.by_id = {pb["id"]: pb for pb in self.playbooks}
@@ -69,6 +71,9 @@ class Impact:
     def symbols(self, ids) -> list[dict]:
         """The markets worth checking for these playbooks, each listed once."""
         out, seen = [], set()
+        for m in self.us_markets if ids else []:
+            seen.add(m["symbol"])
+            out.append({"symbol": m["symbol"], "name": m["name"], "suffix": m.get("suffix", "")})
         for pid in ids:
             for w in (self.by_id.get(pid) or {}).get("watch", []):
                 if w["symbol"] not in seen:
@@ -100,17 +105,24 @@ def ai_prompt(story: dict, playbook: dict | None) -> str:
     ]
     if playbook:
         lines += ["", f"What usually follows this kind of event ({playbook['title']}), from past episodes:"]
+        us = playbook.get("us") or {}
+        if us.get("note"):
+            lines.append(f"- US market: {us['note']}")
+        lines += [f"- US stocks likely to gain: {x}" for x in us.get("gain", [])]
+        lines += [f"- US stocks likely to lose: {x}" for x in us.get("lose", [])]
         lines += [f"- likely: {x}" for x in playbook.get("likely", [])]
         lines += [f"- less likely: {x}" for x in playbook.get("unlikely", [])]
         if playbook.get("south_asia"):
             lines.append(f"- Nepal and South Asia: {playbook['south_asia']}")
     lines += [
         "",
-        "Write exactly these four parts, each starting with its label on its own line:",
+        "Write exactly these five parts, each starting with its label on its own line:",
         "WHAT HAPPENED: one or two sentences, only from the headline and excerpt.",
+        "US MARKET: 2 or 3 short bullets starting with '- ' on the likely effect on US stocks (S&P 500, Nasdaq, "
+        "Dow), Treasury yields and the dollar, naming the US sectors and big US companies most affected.",
         "LIKELY NEXT: 3 short bullets starting with '- ' on what is likely to follow and for whom.",
         "LESS LIKELY: 2 short bullets starting with '- '.",
-        "FOR NEPAL: one sentence on any effect on Nepal or South Asia, or say it is small.",
+        "NEPAL AND SOUTH ASIA: one sentence on any effect on Nepal or South Asia, or say it is small.",
         "Do not invent numbers, dates, names or quotes that are not given above. "
         "If the news is not about markets or the economy, say its likely effects are small.",
     ]

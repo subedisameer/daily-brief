@@ -39,7 +39,7 @@ There is no AI rewriting the news. Every headline and excerpt is the publisher's
 | | |
 |---|---|
 | **Desktop app** | A clean reading window: *Top today*, then Technology, Business & Startups, and Economy & World. Read stories fade, you can save or hide stories, and a market strip shows the S&P 500, Nasdaq, Nifty 50, US 10-year yield, dollar, gold, oil and bitcoin. |
-| **What it means** | Big market-moving news (a central-bank rate move, an oil shock, new tariffs, a war, a bank failure...) gets a **⚡ What happens next** panel: what usually follows, what is less likely, which markets to watch with today's live moves, what it means for Nepal and South Asia, and what happened last time. |
+| **What it means** | Big market-moving news (a central-bank rate move, an oil shock, new tariffs, a war, a bank failure...) gets a **⚡ What happens next** panel: the effect on the US market first (indices, yields, dollar, and the US sectors and stocks likely to gain or lose), what usually follows, what is less likely, which markets to watch with today's live moves, what it means for Nepal and South Asia, and what happened last time. |
 | **Desktop widget** | A small window in the corner of your screen with the top headlines and live prices. It can start when you sign in to Windows. |
 | **Telegram bot** | Send `/brief` to the bot in a private chat or a group and get the headlines with links about a minute later. |
 | **PDF briefs** *(optional)* | Three printable PDFs (Technology; Business, Finance & Startups; Economy & World), built by GitHub Actions on demand. |
@@ -71,10 +71,13 @@ You can change the interest words, their weights and the muted words in **Settin
 You read "Bank of Japan raises rates to 1.5%". Instead of searching what that means, open the story's
 **⚡ What happens next** panel (or the *What it means* tab, or `/impact` in Telegram):
 
+* **US market first:** how the S&P 500, Nasdaq, Dow, the 10-year Treasury yield and the dollar usually react,
+  with *today's* move next to each, marked "moving as usual" or "moving the other way so far", plus the US
+  sectors and big US stocks likely to gain or lose (for a BOJ hike: high-flying tech such as Nvidia and Tesla,
+  and bitcoin-linked stocks, are most at risk).
 * **Likely next:** the yen strengthens, Japanese bond yields rise, exporters suffer, carry trades unwind...
 * **Less likely:** another hike at the very next meeting, a lasting global crash...
-* **Markets to watch:** USD/JPY, Nikkei, US 10-year yield, bitcoin, each with the direction it usually moves
-  and *today's* move, marked "moving as usual" or "moving the other way so far".
+* **Other markets to watch:** USD/JPY, Nikkei, bitcoin, each with its usual direction and today's move.
 * **Nepal & South Asia:** how it reaches you (remittances, the rupee peg, fuel prices).
 * **Last time:** what happened after the last similar event.
 
