@@ -86,9 +86,22 @@ Nepal Rastra Bank decisions to inflation and jobs surprises, oil shocks, tariffs
 bank failures, crypto crashes, credit downgrades, wars and ceasefires. They are matched against headlines with
 plain patterns, no AI, and are always labelled as general patterns, not forecasts. Market-moving stories also rank higher.
 
-If [Ollama](https://ollama.com) runs on your PC, every story also gets an **Explain with AI** button that writes
-what happened, what is likely and unlikely next, and the effect on Nepal, using the pattern above to stay grounded.
-It is labelled as AI and runs only when you press it.
+### Optional AI (free): Groq or Ollama
+
+Everything above works with **no AI and no key**: the patterns, live prices and ranking cost nothing.
+
+To also get an **Explain with AI** button on every story and a short AI summary of the top stories:
+
+* **Groq (easiest, free):** sign in at [console.groq.com](https://console.groq.com), create a key under
+  *API Keys*, and paste it into the app's **Settings → Groq API key**. It is saved only on your PC
+  (`%APPDATA%\DailyBrief\state.json`), never in this repo. For the Telegram bot, add the same key as the
+  repository secret `GROQ_API_KEY`: `/impact` then adds a short, labelled AI note to the top events.
+* **Ollama (fully on your PC):** install [Ollama](https://ollama.com) and a model; used when no Groq key is set.
+
+**Never put an API key in the code or in a commit.** This repo is public, and bots scan GitHub for keys within
+minutes. Everyone who uses the app pastes in their own free key.
+
+AI only writes what you ask for, is always labelled, and never rewrites the headlines.
 
 **Also new:** a **NEW** mark on stories that arrived since you last looked, and a source that fails (rate limit,
 outage) keeps showing its last good headlines instead of vanishing.

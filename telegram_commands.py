@@ -11,6 +11,7 @@ Commands:  /brief (top stories, what they mean, then every brief)  /top  /impact
            /economy  /events  /economist  /help
 Market-moving events (a rate hike, an oil shock, new tariffs...) come with what usually happens
 next, from impact_playbooks.json: general patterns from past events, clearly labelled.
+If the GROQ_API_KEY secret is set, /impact also adds a short, labelled AI note to the top events.
 Only chats listed in TELEGRAM_CHAT_ID (comma-separated) get an answer.
 
 Usage:  python telegram_commands.py --chat 123456789 --command /brief
@@ -113,6 +114,35 @@ def live_moves(data: dict) -> dict:
         return {}
 
 
+def ai_takes(data: dict, limit: int = 3) -> dict:
+    """With a GROQ_API_KEY secret: a short, labelled AI note per top event, keyed by story id."""
+    try:
+        import ai
+    except Exception:
+        return {}
+    key = ai.groq_key()
+    if not key:
+        return {}
+    out = {}
+    for s in (data.get("events") or [])[:limit]:
+        pb = (data.get("playbooks") or {}).get(s["impact"]) or {}
+        prompt = (
+            "In 2 or 3 short sentences of plain English, say what this specific news most likely means next for "
+            "the US stock market (name the US sectors or big US companies most affected), then for markets "
+            "elsewhere. Use only the headline, excerpt and pattern below; do not invent numbers, dates or quotes.\n\n"
+            f"Headline: {s['title']}\nExcerpt: {s.get('summary') or '(none)'}\n"
+            f"Usual pattern ({pb.get('title', '')}): {(pb.get('us') or {}).get('note', '')} "
+            + " ".join(pb.get("likely", []))
+        )
+        try:
+            out[s["id"]] = ai.THINK_RE.sub("", ai.groq_chat(key, os.environ.get("GROQ_MODEL") or ai.GROQ_MODEL,
+                                                           prompt, timeout=40)).strip()
+        except Exception as exc:  # AI is a bonus: never let it stop the reply
+            print(f"AI note skipped: {exc}", file=sys.stderr)
+            break
+    return out
+
+
 MARK = {"as-expected": " ✓ as usual", "opposite": " ✗ other way so far", "flat": " (flat)"}
 
 
@@ -124,7 +154,7 @@ def move_line(w: dict) -> str:
     return f"  {h(w['name'])} ({usual}{today})"
 
 
-def impact_block(data: dict, full: bool = False, moves: dict | None = None) -> str:
+def impact_block(data: dict, full: bool = False, moves: dict | None = None, notes: dict | None = None) -> str:
     """What it means: each market-moving event with what usually follows. full=True for /impact."""
     events = data.get("events") or []
     if not events:
@@ -143,6 +173,8 @@ def impact_block(data: dict, full: bool = False, moves: dict | None = None) -> s
         # The US market first
         if us.get("note"):
             parts.append(f"🇺🇸 <b>US market:</b> {h(us['note'])}")
+        if (notes or {}).get(s["id"]):
+            parts.append(f"🤖 <i>AI take (Groq, can be wrong):</i> {h(notes[s['id']])}")
         if full:
             rows = live.get("us") or [{**m, "expect": (us.get("expect") or {}).get(m["key"], "either")}
                                       for m in data.get("us_markets") or []]
@@ -198,7 +230,7 @@ def replies_for(word: str, data: dict) -> list[str]:
     if word == "/top":
         return chunk([head, top_block(data)] + ([impact_block(data)] if data.get("events") else []))
     if word == "/impact":
-        return chunk([head, impact_block(data, full=True, moves=live_moves(data))])
+        return chunk([head, impact_block(data, full=True, moves=live_moves(data), notes=ai_takes(data))])
     if word in SECTION_FOR:
         return chunk([head, section_block(data, SECTION_FOR[word])])
     if word in EDITION_FOR:

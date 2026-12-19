@@ -16,8 +16,9 @@ ranked so that the stories that matter to you come first:
     watch with today's live moves, and the effect on Nepal and South Asia (impact_playbooks.json).
   * A NEW mark on stories that arrived since you last looked, and a failing source keeps
     showing its last good headlines instead of disappearing.
-  * Optional: a 5-bullet summary written by a free AI model running on your own PC
-    (Ollama). It is clearly labelled and every bullet links to its sources.
+  * Optional AI (ai.py): a 5-bullet summary and "Explain with AI" for any story, written by
+    Groq with your own free key (pasted in Settings, kept only on this PC) or by Ollama on
+    your PC. Only when you press the button; clearly labelled; headlines are never rewritten.
 
 Run:  python app.py            (opens the window)
       python app.py --widget    (opens the small desktop widget instead)
@@ -50,9 +51,9 @@ HERE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 sys.path.insert(0, str(HERE))
 from daily_brief import Item, cluster_items, fetch_feed, same_story, tokens  # noqa: E402
 from impact import Impact, ai_prompt, verdict  # noqa: E402
+import ai  # noqa: E402
 
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) daily-brief-app/2.0"
-OLLAMA = "http://127.0.0.1:11434"
 FUNDING_RE = re.compile(
     r"\b(?:raises?|raised|secures?|secured|bags|lands|closes|nabs|gets)\s+(?:an?\s+|its\s+)?(?:new\s+)?"
     r"((?:US)?[$€£₹]\s?[\d.,]+\s*(?:million|billion|mn|bn|[mbk])?|(?:rs\.?|inr|npr)\s?[\d.,]+\s*(?:crore|lakh|million|billion|cr)?)",
@@ -121,10 +122,16 @@ class Store:
                     s["saved"].pop(i, None)
             elif action == "settings":
                 new = body.get("settings") or {}
-                allowed = {"interests", "muted", "refresh_minutes", "hours", "ai_model", "markets"}
+                allowed = {"interests", "muted", "refresh_minutes", "hours", "ai_model", "markets", "groq_model"}
                 s["settings"].update({k: v for k, v in new.items() if k in allowed})
-            elif action == "reset_settings":
-                s["settings"] = {}
+                if "groq_api_key" in new:  # "" removes it; the key is kept only in this PC's state.json
+                    key = str(new["groq_api_key"] or "").strip()
+                    if key:
+                        s["settings"]["groq_api_key"] = key
+                    else:
+                        s["settings"].pop("groq_api_key", None)
+            elif action == "reset_settings":  # keeps your Groq key: it isn't a preference
+                s["settings"] = {k: v for k, v in s["settings"].items() if k == "groq_api_key"}
             else:
                 raise ValueError(f"unknown action {action}")
             self.save()
@@ -461,43 +468,6 @@ def impact_markets(impact: Impact, ids: list[str]) -> dict:
 
 
 # ----------------------------------------------------------------------------
-# Optional local AI summary (Ollama, free, runs on your PC)
-# ----------------------------------------------------------------------------
-def ollama_models() -> list[str]:
-    try:
-        r = requests.get(f"{OLLAMA}/api/tags", timeout=2)
-        r.raise_for_status()
-        return [m["name"] for m in r.json().get("models", [])]
-    except Exception:
-        return []
-
-
-def ai_summary(stories: list[dict], model: str) -> str:
-    lines = []
-    for n, s in enumerate(stories, 1):
-        lines.append(f"[{n}] {s['title']} ({s['source']}, {s['outlets']} outlets). {s.get('summary') or ''}")
-    prompt = (
-        "You are writing a morning briefing for a busy reader interested in finance, markets, business, "
-        "startups, economics and technology. Using ONLY the news items below, write 5 to 7 short bullet points "
-        "in plain, simple English. Each bullet: what happened and why it matters, in at most 2 sentences. "
-        "Do not add facts, numbers or names that are not in the items. End each bullet with the item numbers "
-        "it uses, like [3] or [2][5]. Start each bullet with '- '.\n\nItems:\n" + "\n".join(lines)
-    )
-    r = requests.post(f"{OLLAMA}/api/generate", json={"model": model, "prompt": prompt, "stream": False,
-                                                       "options": {"temperature": 0.2}}, timeout=300)
-    r.raise_for_status()
-    text = r.json().get("response", "")
-    return re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()  # some models show their reasoning
-
-
-def ai_impact(story: dict, playbook: dict | None, model: str) -> str:
-    r = requests.post(f"{OLLAMA}/api/generate", json={"model": model, "prompt": ai_prompt(story, playbook),
-                                                       "stream": False, "options": {"temperature": 0.2}}, timeout=300)
-    r.raise_for_status()
-    return re.sub(r"<think>.*?</think>", "", r.json().get("response", ""), flags=re.S).strip()
-
-
-# ----------------------------------------------------------------------------
 # Local web server (127.0.0.1 only)
 # ----------------------------------------------------------------------------
 heartbeat = [time.time()]  # last time the window checked in
@@ -557,11 +527,13 @@ def make_handler(brief: Brief, store: Store, port: int, on_quit, on_show=None):
                 ids = [i for i in (q.get("ids", [""])[0]).split(",") if i in brief.impact.by_id][:12]
                 self._send(200, impact_markets(brief.impact, ids))
             elif url.path == "/api/settings":
-                self._send(200, store.settings())
+                out = store.settings()
+                key = out.pop("groq_api_key", "")
+                out["groq_key_set"] = bool(key)  # the key itself never leaves the server
+                out["groq_key_hint"] = f"…{key[-4:]}" if len(key) > 8 else ""
+                self._send(200, out)
             elif url.path == "/api/ai/status":
-                models = ollama_models()
-                self._send(200, {"available": bool(models), "models": models,
-                                 "model": store.settings().get("ai_model") or (models[0] if models else "")})
+                self._send(200, ai.status(store.settings()))
             else:
                 self._send(404, {"error": "not found"})
 
@@ -588,20 +560,14 @@ def make_handler(brief: Brief, store: Store, port: int, on_quit, on_show=None):
                         webbrowser.open(link)
                     self._send(200, {"ok": True})
                 elif path == "/api/ai/summary":
-                    models = ollama_models()
-                    model = store.settings().get("ai_model") or (models[0] if models else "")
-                    if not model:
-                        return self._send(400, {"error": "Ollama is not running or has no model installed."})
-                    stories = body.get("stories") or []
-                    self._send(200, {"model": model, "text": ai_summary(stories[:15], model)})
+                    stories = (body.get("stories") or [])[:15]
+                    text, label = ai.generate(ai.summary_prompt(stories), store.settings())
+                    self._send(200, {"model": label, "text": text})
                 elif path == "/api/ai/impact":
-                    models = ollama_models()
-                    model = store.settings().get("ai_model") or (models[0] if models else "")
-                    if not model:
-                        return self._send(400, {"error": "Ollama is not running or has no model installed."})
                     story = body.get("story") or {}
                     playbook = brief.impact.by_id.get(str(story.get("impact") or ""))
-                    self._send(200, {"model": model, "text": ai_impact(story, playbook, model)})
+                    text, label = ai.generate(ai_prompt(story, playbook), store.settings())
+                    self._send(200, {"model": label, "text": text})
                 elif path == "/api/show":
                     if on_show:
                         on_show(str(body.get("view") or "app"))
@@ -611,6 +577,8 @@ def make_handler(brief: Brief, store: Store, port: int, on_quit, on_show=None):
                     threading.Thread(target=on_quit, daemon=True).start()
                 else:
                     self._send(404, {"error": "not found"})
+            except ai.AIError as exc:
+                self._send(400, {"error": str(exc)})
             except ValueError as exc:
                 self._send(400, {"error": str(exc)})
             except requests.RequestException as exc:

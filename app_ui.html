@@ -173,8 +173,19 @@
     <div class="grid">
       <div><label>Look back</label><select id="set-hours"><option value="12">12 hours</option><option value="24">24 hours</option><option value="48">48 hours</option><option value="72">72 hours</option></select></div>
       <div><label>Auto refresh every</label><select id="set-refresh"><option value="30">30 minutes</option><option value="60">1 hour</option><option value="120">2 hours</option><option value="240">4 hours</option></select></div>
-      <div><label>Local AI model <span class="hint">(Ollama)</span></label><select id="set-model"></select></div>
+      <div><label>Ollama model <span class="hint">(AI on your PC)</span></label><select id="set-model"></select></div>
     </div>
+    <label>Groq API key <span class="hint">Free AI for "Explain with AI" and the summary. Get your own key at <a href="https://console.groq.com/keys" data-ext>console.groq.com/keys</a> and paste it here. It is saved only on this PC, never in the app's code. With a key, Groq is used instead of Ollama; the story's headline and excerpt are sent to Groq when you press an AI button.</span></label>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <input type="password" id="set-groq" placeholder="gsk_…" autocomplete="off" spellcheck="false" style="flex:1;min-width:260px">
+      <select id="set-groq-model">
+        <option value="openai/gpt-oss-120b">GPT-OSS 120B (best)</option>
+        <option value="openai/gpt-oss-20b">GPT-OSS 20B (faster)</option>
+        <option value="llama-3.3-70b-versatile">Llama 3.3 70B</option>
+      </select>
+      <button class="btn" type="button" id="set-groq-remove">Remove key</button>
+    </div>
+    <div class="hint" id="set-groq-state"></div>
     <div class="err" id="set-err"></div>
     <div class="foot">
       <button class="btn" type="button" id="set-reset">Restore defaults</button>
@@ -387,7 +398,7 @@ function aiPanel() {
     body = `<ul>${bullets.map((b) => `<li>${linkRefs(b)}</li>`).join("")}</ul>` + body;
   }
   return `<div class="panel ai-panel"><h3>In short</h3>
-    <div class="note" style="margin:0">Written by a free AI model on your own PC (${esc(ai.model)}) from the stories below only. It can still get details wrong: tap a number to check the source.</div>${body}</div>`;
+    <div class="note" style="margin:0">Written by AI (${esc(ai.label)}) from the stories below only. It can still get details wrong: tap a number to check the source.</div>${body}</div>`;
 }
 async function runAi() {
   aiBusy = true; render();
@@ -445,11 +456,11 @@ function impactBox(s) {
   }
   if (ai.available) {
     const busy = impactAiBusy.has(s.id), out = impactAi[s.id];
-    if (out) h += `<div class="lbl">AI explanation · ${esc(ai.model)} on your PC</div><div class="ai-out">${esc(out)}</div>
+    if (out) h += `<div class="lbl">AI explanation · ${esc(ai.label)}</div><div class="ai-out">${esc(out)}</div>
                    <div class="fine">Written by AI from the headline${pb ? " and the pattern above" : ""}. It can get things wrong: check the source.</div>`;
     h += `<p><button class="btn" data-impact-ai="${esc(s.id)}" ${busy ? "disabled" : ""}>${busy ? "Thinking… (can take a minute)" : out ? "Explain again" : pb ? "Explain this story with AI" : "Explain with AI what this could lead to"}</button></p>`;
   } else if (!pb) {
-    h += `<p class="fine">No pattern for this kind of story yet. Install Ollama to have the AI on your PC explain any story.</p>`;
+    h += `<p class="fine">No pattern for this kind of story yet. Paste a free Groq key in Settings (or install Ollama) to have AI explain any story.</p>`;
   }
   return h + `</div>`;
 }
@@ -502,6 +513,8 @@ async function setState(action, body) {
   try { await api("/api/state", { action, ...body }); } catch (e) { console.warn(e); }
 }
 document.addEventListener("click", async (ev) => {
+  const ext = ev.target.closest("[data-ext]");
+  if (ext) { ev.preventDefault(); api("/api/open", { url: ext.href }).catch(() => window.open(ext.href, "_blank")); return; }
   const t = ev.target.closest("[data-open],[data-act],[data-view],[data-impact],[data-impact-ai],#open-settings,#quit,#ai-go");
   if (!t) return;
   if (t.dataset.impact) {
@@ -560,6 +573,11 @@ async function openSettings() {
   $("#set-refresh").value = String(s.refresh_minutes || 60);
   const models = ai.models.length ? ai.models : [];
   $("#set-model").innerHTML = models.length ? models.map((m) => `<option ${m === (s.ai_model || ai.model) ? "selected" : ""}>${esc(m)}</option>`).join("") : `<option value="">Ollama not found</option>`;
+  $("#set-groq").value = "";
+  $("#set-groq").placeholder = s.groq_key_set ? `Key saved (${s.groq_key_hint || "hidden"}). Paste a new one to replace it.` : "gsk_…";
+  $("#set-groq-model").value = s.groq_model || "openai/gpt-oss-120b";
+  $("#set-groq-remove").hidden = !s.groq_key_set;
+  $("#set-groq-state").textContent = s.groq_key_set ? "AI uses Groq." : ai.models.length ? "No Groq key: AI uses Ollama on your PC." : "No AI set up yet: AI buttons are hidden.";
   $("#set-err").textContent = "";
   $("#settings").showModal();
 }
@@ -583,14 +601,25 @@ $("#settings-form").addEventListener("submit", async (e) => {
       hours: +$("#set-hours").value, refresh_minutes: +$("#set-refresh").value,
     };
     if ($("#set-model").value) settings.ai_model = $("#set-model").value;
+    const key = $("#set-groq").value.trim();
+    if (key) {
+      if (!/^gsk_\w{20,}$/.test(key)) throw new Error("That doesn't look like a Groq key. It starts with gsk_ (copy it from console.groq.com/keys).");
+      settings.groq_api_key = key;
+    }
+    settings.groq_model = $("#set-groq-model").value;
     const hoursChanged = data && settings.hours !== data.hours;
     await api("/api/state", { action: "settings", settings });
     $("#settings").close();
     if (hoursChanged) await api("/api/refresh", { hours: settings.hours });
-    ai.model = settings.ai_model || ai.model;
+    ai = await api("/api/ai/status").catch(() => ai);
     load();
   } catch (err) { $("#set-err").textContent = err.message; }
 });
+$("#set-groq-remove").onclick = async () => {
+  await api("/api/state", { action: "settings", settings: { groq_api_key: "" } });
+  ai = await api("/api/ai/status").catch(() => ai);
+  $("#settings").close(); render();
+};
 $("#set-reset").onclick = async () => { await api("/api/state", { action: "reset_settings" }); $("#settings").close(); load(); };
 
 // ---------- start
