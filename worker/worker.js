@@ -13,11 +13,12 @@
 //
 // After deploying, open  https://<worker-url>/setup?key=<WEBHOOK_SECRET>  once to connect the bot.
 
-const COMMANDS = new Set(["/brief", "/top", "/tech", "/business", "/economy", "/events", "/economist", "/help", "/start"]);
+const COMMANDS = new Set(["/brief", "/top", "/impact", "/tech", "/business", "/economy", "/events", "/economist", "/help", "/start"]);
 const HELP =
   "<b>Daily Brief commands</b>\n" +
-  "/brief: top stories, then every brief\n" +
+  "/brief: top stories, what they mean, then every brief\n" +
   "/top: the most important stories only\n" +
+  "/impact: market-moving events and what usually happens next\n" +
   "/tech: technology (AI, chips, robotics, IT)\n" +
   "/business: business, finance and startups\n" +
   "/economy: economy, world events and a short geopolitics section\n" +
@@ -70,6 +71,7 @@ async function setup(request, env) {
     commands: [
       { command: "brief", description: "Top stories, then every brief" },
       { command: "top", description: "Only the most important stories" },
+      { command: "impact", description: "Market-moving events and what usually happens next" },
       { command: "tech", description: "Technology news" },
       { command: "business", description: "Business, finance and startups" },
       { command: "economy", description: "Economy, world events, short geopolitics" },

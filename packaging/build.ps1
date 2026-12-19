@@ -15,6 +15,7 @@ Write-Host "1/3  Freezing the app with PyInstaller..."
     --icon "$root\icon.ico" `
     --add-data "$root\app_ui.html;." --add-data "$root\widget.html;." `
     --add-data "$root\sources.json;." --add-data "$root\app_settings.json;." `
+    --add-data "$root\impact_playbooks.json;." `
     --add-data "$root\icon.ico;." --add-data "$root\assets\icon.png;assets" `
     --distpath dist --workpath build\pyinstaller --specpath build `
     "$root\app.py"

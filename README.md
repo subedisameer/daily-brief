@@ -39,6 +39,7 @@ There is no AI rewriting the news. Every headline and excerpt is the publisher's
 | | |
 |---|---|
 | **Desktop app** | A clean reading window: *Top today*, then Technology, Business & Startups, and Economy & World. Read stories fade, you can save or hide stories, and a market strip shows the S&P 500, Nasdaq, Nifty 50, US 10-year yield, dollar, gold, oil and bitcoin. |
+| **What it means** | Big market-moving news (a central-bank rate move, an oil shock, new tariffs, a war, a bank failure...) gets a **⚡ What happens next** panel: the effect on the US market first (indices, yields, dollar, and the US sectors and stocks likely to gain or lose), what usually follows, what is less likely, which markets to watch with today's live moves, what it means for Nepal and South Asia, and what happened last time. |
 | **Desktop widget** | A small window in the corner of your screen with the top headlines and live prices. It can start when you sign in to Windows. |
 | **Telegram bot** | Send `/brief` to the bot in a private chat or a group and get the headlines with links about a minute later. |
 | **PDF briefs** *(optional)* | Three printable PDFs (Technology; Business, Finance & Startups; Economy & World), built by GitHub Actions on demand. |
@@ -64,6 +65,46 @@ There is no AI rewriting the news. Every headline and excerpt is the publisher's
    topic can't crowd out the rest.
 
 You can change the interest words, their weights and the muted words in **Settings**.
+
+## What it means: what happens next
+
+You read "Bank of Japan raises rates to 1.5%". Instead of searching what that means, open the story's
+**⚡ What happens next** panel (or the *What it means* tab, or `/impact` in Telegram):
+
+* **US market first:** how the S&P 500, Nasdaq, Dow, the 10-year Treasury yield and the dollar usually react,
+  with *today's* move next to each, marked "moving as usual" or "moving the other way so far", plus the US
+  sectors and big US stocks likely to gain or lose (for a BOJ hike: high-flying tech such as Nvidia and Tesla,
+  and bitcoin-linked stocks, are most at risk).
+* **Likely next:** the yen strengthens, Japanese bond yields rise, exporters suffer, carry trades unwind...
+* **Less likely:** another hike at the very next meeting, a lasting global crash...
+* **Other markets to watch:** USD/JPY, Nikkei, bitcoin, each with its usual direction and today's move.
+* **Nepal & South Asia:** how it reaches you (remittances, the rupee peg, fuel prices).
+* **Last time:** what happened after the last similar event.
+
+The patterns live in [`impact_playbooks.json`](impact_playbooks.json): 29 kinds of event, from Fed, BOJ, RBI and
+Nepal Rastra Bank decisions to inflation and jobs surprises, oil shocks, tariffs, sanctions, chip export controls,
+bank failures, crypto crashes, credit downgrades, wars and ceasefires. They are matched against headlines with
+plain patterns, no AI, and are always labelled as general patterns, not forecasts. Market-moving stories also rank higher.
+
+### Optional AI (free): Groq or Ollama
+
+Everything above works with **no AI and no key**: the patterns, live prices and ranking cost nothing.
+
+To also get an **Explain with AI** button on every story and a short AI summary of the top stories:
+
+* **Groq (easiest, free):** sign in at [console.groq.com](https://console.groq.com), create a key under
+  *API Keys*, and paste it into the app's **Settings → Groq API key**. It is saved only on your PC
+  (`%APPDATA%\DailyBrief\state.json`), never in this repo. For the Telegram bot, add the same key as the
+  repository secret `GROQ_API_KEY`: `/impact` then adds a short, labelled AI note to the top events.
+* **Ollama (fully on your PC):** install [Ollama](https://ollama.com) and a model; used when no Groq key is set.
+
+**Never put an API key in the code or in a commit.** This repo is public, and bots scan GitHub for keys within
+minutes. Everyone who uses the app pastes in their own free key.
+
+AI only writes what you ask for, is always labelled, and never rewrites the headlines.
+
+**Also new:** a **NEW** mark on stories that arrived since you last looked, and a source that fails (rate limit,
+outage) keeps showing its last good headlines instead of vanishing.
 
 ## Sources
 
@@ -91,8 +132,9 @@ last refresh, so a gap never looks like a quiet news day.
 
 | Command | Reply |
 |---|---|
-| `/brief` | Top today, then the main stories of every brief |
+| `/brief` | Top today, what the biggest events mean, then the main stories of every brief |
 | `/top` | Only the most important stories |
+| `/impact` | Today's market-moving events, what usually happens next, and today's market moves |
 | `/tech` · `/business` · `/economy` | One brief in full |
 | `/events` | G20, G7, IMF, World Bank and other big summits |
 | `/economist` | The Economist and Economic Times |
@@ -186,6 +228,8 @@ A bot can only have one receiver, so other tools that poll the same bot stop rec
 * **Sources:** add or remove feeds in [`sources.json`](sources.json). `"weight": 2` ranks a feed higher,
   `"max_items"` caps it, `"summary": false` hides noisy excerpts, and `"split_source": true` takes the
   publisher's name from "Headline - Publisher" titles.
+* **What happens next:** edit or add event patterns in [`impact_playbooks.json`](impact_playbooks.json).
+  The app picks up changes on the next refresh.
 * **Market strip:** the `markets` list in `app_settings.json` (Yahoo Finance symbols).
 
 ## Honest limits
@@ -193,6 +237,8 @@ A bot can only have one receiver, so other tools that poll the same bot stop rec
 * Headlines are only as good as the feeds. Some sites block automated readers, and the Sources tab shows which ones failed.
 * Merging "the same story" is deliberately cautious, so related stories sometimes stay separate.
 * Market prices come from Yahoo Finance's public data and can be delayed.
+* *What happens next* describes how markets have usually reacted in the past. Every event is different, and
+  markets often move before the news when it was expected. It is not financial advice.
 * The installer isn't code-signed yet, which is why Windows asks before running it.
 
 ## Contributing

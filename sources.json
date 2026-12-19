@@ -88,6 +88,10 @@
               "url": "https://feeds.arstechnica.com/arstechnica/index"
             },
             {
+              "name": "The Hacker News (security)",
+              "url": "https://thehackernews.com/feeds/posts/default"
+            },
+            {
               "name": "BleepingComputer",
               "url": "https://www.bleepingcomputer.com/feed/"
             },

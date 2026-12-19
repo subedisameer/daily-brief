@@ -68,6 +68,7 @@ let data = null, tab = "top";
 
 function tabs() {
   const t = [["top", "★ Top"]];
+  if (data && !data.empty && (data.events || []).length) t.push(["impact", "⚡ " + data.events.length]);
   if (data && !data.empty) for (const e of data.editions) t.push([e.id, e.title.replace(/ Brief$/, "").split(/[,&]/)[0].trim()]);
   document.getElementById("tabs").innerHTML = t.map(([id, label]) =>
     `<button class="tab ${id === tab ? "on" : ""}" data-id="${id}">${esc(label)}</button>`).join("");
@@ -76,6 +77,7 @@ function tabs() {
 function stories() {
   if (!data || data.empty) return [];
   if (tab === "top") return data.top;
+  if (tab === "impact") return data.events || [];
   return data.sections.filter((s) => s.edition === tab).flatMap((s) => s.stories.slice(0, s.top))
     .sort((a, b) => b.score - a.score).slice(0, 15);
 }
@@ -88,7 +90,8 @@ function render() {
   list.innerHTML = st.map((s, i) => `
     <div class="st" data-link="${esc(s.link)}" title="${esc(s.summary || s.title)}">
       <div class="n">${i + 1}</div>
-      <div><div class="h">${esc(s.title)}</div>
+      <div><div class="h">${s.impact ? "⚡ " : ""}${esc(s.title)}</div>
+      ${tab === "impact" && data.playbooks[s.impact] ? `<div class="m">US market: ${esc(data.playbooks[s.impact].us?.note || data.playbooks[s.impact].likely[0])}</div>` : ""}
       <div class="m">${esc(s.outlets > 1 ? s.outlets + " outlets" : s.source)}${s.tags && s.tags.length ? ' · <span class="tag">' + esc(s.tags.slice(0, 2).join(", ")) + "</span>" : ""}</div></div>
     </div>`).join("");
 }

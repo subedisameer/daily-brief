@@ -102,6 +102,32 @@
   .more-item .src { color: var(--faint); font-size: 12.5px; white-space: nowrap; }
   .health li { font-size: 13px; color: var(--muted); }
 
+  /* New since last look */
+  .chip.new { background: #ffd65a; color: #4a3500; font-weight: 700; }
+  .card.is-new { border-left: 3px solid #e0a800; }
+  .more-item .new-dot { color: #c58f00; font-weight: 700; font-size: 11px; }
+
+  /* What it means (impact) */
+  .chip.impact { background: #efe7fb; color: #5b2a9e; font-weight: 600; border: 0; cursor: pointer; }
+  .chip.impact:hover { text-decoration: underline; }
+  @media (prefers-color-scheme: dark) { .chip.impact { background: #2d2340; color: #c9a8f5; } }
+  .impact-box { margin-top: 10px; border-top: 1px dashed var(--line); padding-top: 10px; font-size: 14px; }
+  .impact-box h4 { margin: 0 0 2px; font-size: 14.5px; }
+  .impact-box .lbl { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; margin: 10px 0 2px; color: var(--muted); }
+  .impact-box .lbl.likely { color: var(--up); } .impact-box .lbl.unlikely { color: var(--down); }
+  .impact-box ul { margin: 2px 0; padding-left: 20px; } .impact-box li { margin: 3px 0; }
+  .impact-box table { border-collapse: collapse; width: 100%; font-size: 13px; margin-top: 2px; }
+  .impact-box td { padding: 4px 8px 4px 0; border-top: 1px solid var(--line); vertical-align: top; }
+  .impact-box td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .vd { font-size: 11.5px; border-radius: 8px; padding: 0 6px; white-space: nowrap; }
+  .vd.as-expected { background: #e3f4ea; color: #137a3f; } .vd.opposite { background: #fbe6e4; color: #b3261e; }
+  .vd.flat, .vd.moved, .vd.unknown { background: var(--chip); color: var(--muted); }
+  @media (prefers-color-scheme: dark) { .vd.as-expected { background: #183524; color: #4cc27f; } .vd.opposite { background: #3a1f1d; color: #ff7b72; } }
+  .impact-box .gl { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }
+  @media (max-width: 760px) { .impact-box .gl { grid-template-columns: 1fr; } }
+  .impact-box .fine { color: var(--faint); font-size: 12px; margin-top: 8px; }
+  .impact-box .ai-out { background: var(--bg); border-radius: 8px; padding: 8px 12px; margin-top: 8px; white-space: pre-wrap; }
+
   /* Settings */
   dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--ink); width: min(760px, 92vw); padding: 0; }
   dialog::backdrop { background: rgba(10, 14, 20, .45); }
@@ -147,8 +173,19 @@
     <div class="grid">
       <div><label>Look back</label><select id="set-hours"><option value="12">12 hours</option><option value="24">24 hours</option><option value="48">48 hours</option><option value="72">72 hours</option></select></div>
       <div><label>Auto refresh every</label><select id="set-refresh"><option value="30">30 minutes</option><option value="60">1 hour</option><option value="120">2 hours</option><option value="240">4 hours</option></select></div>
-      <div><label>Local AI model <span class="hint">(Ollama)</span></label><select id="set-model"></select></div>
+      <div><label>Ollama model <span class="hint">(AI on your PC)</span></label><select id="set-model"></select></div>
     </div>
+    <label>Groq API key <span class="hint">Free AI for "Explain with AI" and the summary. Get your own key at <a href="https://console.groq.com/keys" data-ext>console.groq.com/keys</a> and paste it here. It is saved only on this PC, never in the app's code. With a key, Groq is used instead of Ollama; the story's headline and excerpt are sent to Groq when you press an AI button.</span></label>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <input type="password" id="set-groq" placeholder="gsk_…" autocomplete="off" spellcheck="false" style="flex:1;min-width:260px">
+      <select id="set-groq-model">
+        <option value="openai/gpt-oss-120b">GPT-OSS 120B (best)</option>
+        <option value="openai/gpt-oss-20b">GPT-OSS 20B (faster)</option>
+        <option value="llama-3.3-70b-versatile">Llama 3.3 70B</option>
+      </select>
+      <button class="btn" type="button" id="set-groq-remove">Remove key</button>
+    </div>
+    <div class="hint" id="set-groq-state"></div>
     <div class="err" id="set-err"></div>
     <div class="foot">
       <button class="btn" type="button" id="set-reset">Restore defaults</button>
@@ -165,6 +202,16 @@ const safeUrl = (u) => /^https?:\/\//i.test(u || "") ? u : "#";
 
 let data = null, view = localStorage.getItem("view") || "top", ai = { available: false, models: [] };
 let readSet = new Set(), savedMap = new Map(), aiText = null, aiStories = [], aiBusy = false;
+let openImpact = new Set(), impactMkts = {}, impactAi = {}, impactAiBusy = new Set();
+// "NEW" = arrived since you last looked. Ids you have seen are remembered on this PC.
+let seenIds = new Set(JSON.parse(localStorage.getItem("seenIds") || "[]")), newIds = new Set();
+function noteNew() {
+  if (!data || data.empty) return;
+  const ids = [...allStories(), ...data.noise].map((s) => s.id);
+  const firstRun = seenIds.size === 0;
+  for (const id of ids) if (!seenIds.has(id)) { if (!firstRun) newIds.add(id); seenIds.add(id); }
+  localStorage.setItem("seenIds", JSON.stringify([...seenIds].slice(-6000)));
+}
 $("#hide-read").checked = localStorage.getItem("hideRead") === "1";
 
 async function api(path, body) {
@@ -194,6 +241,7 @@ async function load() {
   if (!data.empty) {
     readSet = new Set(data.read);
     savedMap = new Map(data.saved.map((s) => [s.id, s]));
+    noteNew();
   }
   render();
   if (data.busy || data.empty) setTimeout(load, 3000);
@@ -206,6 +254,7 @@ function allStories() {
 }
 function storiesFor(v) {
   if (v === "top") return data.top;
+  if (v === "impact") return data.events || [];
   if (v === "saved") return [...savedMap.values()];
   if (v === "noise") return data.noise;
   if (v === "health") return [];
@@ -215,7 +264,7 @@ const unread = (list) => list.filter((s) => !readSet.has(s.id)).length;
 
 // ---------- render
 function renderNav() {
-  const items = [["top", "★  Top today"]];
+  const items = [["top", "★  Top today"], ["impact", "⚡  What it means"]];
   if (data && !data.empty) for (const e of data.editions) items.push([e.id, shortName(e.title)]);
   let html = `<div class="brand"><img src="/icon.png" alt="">Daily Brief</div><div class="brand-sub">Only what matters, past ${data?.hours ?? 24}h</div>`;
   for (const [id, label] of items) {
@@ -235,6 +284,8 @@ function shortName(t) { return t.replace(/\s*Brief$/i, ""); }
 
 function chipsHtml(s, showSection) {
   let h = "";
+  if (newIds.has(s.id)) h += `<span class="chip new" title="Arrived since you last looked">NEW</span>`;
+  if (s.impact && data.playbooks?.[s.impact]) h += `<button class="chip impact" data-impact="${esc(s.id)}" title="What usually happens next">⚡ What happens next</button>`;
   if (s.outlets > 1) h += `<span class="chip multi" title="Independent outlets reporting this">${s.outlets} outlets</span>`;
   if (s.funding) h += `<span class="chip fund">Raised ${esc(s.funding)}</span>`;
   for (const t of s.tags || []) h += `<span class="chip">${esc(t)}</span>`;
@@ -246,21 +297,24 @@ function chipsHtml(s, showSection) {
 function card(s, showSection) {
   const read = readSet.has(s.id), saved = savedMap.has(s.id);
   const also = (s.also || []).map((a) => `<a href="${esc(safeUrl(a.link))}" data-open="${esc(s.id)}">${esc(a.source)}</a>`).join(", ");
-  return `<article class="card ${read ? "read" : ""}" data-id="${esc(s.id)}">
+  const canExplain = !s.impact && ai.available;
+  return `<article class="card ${read ? "read" : ""} ${newIds.has(s.id) ? "is-new" : ""}" data-id="${esc(s.id)}">
     ${chipsHtml(s, showSection)}
     <a class="title" href="${esc(safeUrl(s.link))}" data-open="${esc(s.id)}">${esc(s.title)}</a>
     ${s.summary ? `<p class="sum">${esc(s.summary)}</p>` : ""}
     <div class="row"><span>${esc(s.source)} · ${s.published ? `<span title="${esc(clock(s.published))}">${ago(s.published)}</span>` : ""}${also ? ` · Also: ${also}` : ""}</span>
       <span class="acts">
+        ${canExplain ? `<button class="act" data-impact="${esc(s.id)}" title="Ask the AI on your PC what this could lead to">⚡ What it means</button>` : ""}
         <button class="act ${saved ? "on" : ""}" data-act="save" data-id="${esc(s.id)}">${saved ? "★ Saved" : "☆ Save"}</button>
         <button class="act" data-act="${read ? "unread" : "read"}" data-id="${esc(s.id)}">${read ? "Mark unread" : "Mark read"}</button>
         ${view === "noise" ? "" : `<button class="act" data-act="hide" data-id="${esc(s.id)}" title="Hide this story">Hide</button>`}
       </span></div>
+    ${openImpact.has(s.id) ? impactBox(s) : ""}
   </article>`;
 }
 
 function moreItem(s) {
-  return `<div class="more-item ${readSet.has(s.id) ? "read" : ""}"><a href="${esc(safeUrl(s.link))}" data-open="${esc(s.id)}">${esc(s.title)}</a>
+  return `<div class="more-item ${readSet.has(s.id) ? "read" : ""}">${newIds.has(s.id) ? `<span class="new-dot">NEW</span>` : ""}${s.impact ? `<span title="Market-moving event: open it for what happens next">⚡</span>` : ""}<a href="${esc(safeUrl(s.link))}" data-open="${esc(s.id)}">${esc(s.title)}</a>
           <span class="src">${s.outlets > 1 ? s.outlets + " outlets · " : ""}${esc(s.source)} · ${ago(s.published)}</span></div>`;
 }
 
@@ -272,7 +326,7 @@ function visible(list) {
 
 function render() {
   renderNav();
-  const titles = { top: "Top today", saved: "Saved for later", noise: "Filtered out", health: "Sources" };
+  const titles = { top: "Top today", impact: "What it means", saved: "Saved for later", noise: "Filtered out", health: "Sources" };
   if (!data || data.empty) {
     $("#view-title").textContent = "Daily Brief";
     $("#meta-line").textContent = "First run: fetching news from all sources…";
@@ -282,7 +336,8 @@ function render() {
   const ed = data.editions.find((e) => e.id === view);
   if (!ed && !titles[view]) view = "top";
   $("#view-title").textContent = ed ? ed.title : titles[view];
-  $("#meta-line").innerHTML = `Past ${data.hours} hours · updated ${data.age_minutes < 1 ? "just now" : ago(data.fetched)} (${esc(clock(data.fetched))}) · ${data.feeds_ok} of ${data.feeds_total} sources responded${data.busy ? " · <b>refreshing…</b>" : ""}`;
+  const nNew = [...allStories()].filter((s) => newIds.has(s.id)).length;
+  $("#meta-line").innerHTML = (nNew ? `<b>${nNew} new</b> since you last looked · ` : "") + `Past ${data.hours} hours · updated ${data.age_minutes < 1 ? "just now" : ago(data.fetched)} (${esc(clock(data.fetched))}) · ${data.feeds_ok} of ${data.feeds_total} sources responded${data.busy ? " · <b>refreshing…</b>" : ""}`;
   $("#refresh").disabled = data.busy;
   $("#refresh").textContent = data.busy ? "Refreshing…" : "Refresh";
 
@@ -295,8 +350,16 @@ function render() {
   } else if (view === "top") {
     html += `<p class="note">The most important stories across all your briefs, ranked by how many independent outlets reported them, your interests, and recency. Headlines and excerpts are the publishers' own words.</p>`;
     html += aiPanel();
+    const ev = data.events || [];
+    if (ev.length) html += `<div class="panel"><b>⚡ ${ev.length} market-moving event${ev.length > 1 ? "s" : ""} today</b>: ${ev.slice(0, 3).map((s) => esc(data.playbooks[s.impact]?.title || "")).filter((t, i, a) => a.indexOf(t) === i).join(" · ")}. <a href="#" data-view="impact">See what usually happens next →</a></div>`;
     const list = visible(data.top);
     html += list.length ? list.map((s) => card(s, true)).join("") : `<div class="banner">You're all caught up.</div>`;
+  } else if (view === "impact") {
+    html += `<p class="note">Today's market-moving events and what usually follows them: the effect on the US market first (S&amp;P 500, Nasdaq, Dow, Treasury yields, the dollar, and the sectors and big US stocks likely to gain or lose, with today's live moves), then the wider picture, and what it means for Nepal and South Asia. ${esc(data.disclaimer || "")}</p>`;
+    const list = visible(data.events || []);
+    list.forEach((s) => openImpact.add(s.id));
+    html += list.length ? list.map((s) => card(s, true)).join("") : `<div class="banner">No big market-moving events (rate decisions, oil shocks, tariffs, wars, crashes…) in the past ${data.hours} hours.</div>`;
+    loadImpactMarkets(list.map((s) => s.impact));
   } else if (ed) {
     for (const sec of data.sections.filter((s) => s.edition === view)) {
       const list = visible(sec.stories);
@@ -316,7 +379,7 @@ function render() {
     html += list.length ? list.map((s) => card(s, true)).join("") : `<div class="banner">Nothing was filtered out.</div>`;
   } else if (view === "health") {
     html = `<div class="panel"><b>${data.feeds_ok} of ${data.feeds_total}</b> sources responded on the last refresh.`;
-    html += data.health.length ? ` These did not, so their news is missing until they recover (or fix the address in sources.json):<ul class="health">${data.health.map((h) => `<li><b>${esc(h.feed)}</b>: ${esc(h.error)}</li>`).join("")}</ul>` : " Every source is working.";
+    html += data.health.length ? ` These did not, so their news is missing until they recover (or fix the address in sources.json):<ul class="health">${data.health.map((h) => `<li><b>${esc(h.feed)}</b>: ${esc(h.error)}${h.kept ? ` (still showing its ${h.kept} earlier stories)` : ""}</li>`).join("")}</ul>` : " Every source is working.";
     html += `</div><p class="note">Items without a publish date are left out, because they can't be proven to be from the last ${data.hours} hours.</p>`;
   }
   $("#content").innerHTML = html;
@@ -335,7 +398,7 @@ function aiPanel() {
     body = `<ul>${bullets.map((b) => `<li>${linkRefs(b)}</li>`).join("")}</ul>` + body;
   }
   return `<div class="panel ai-panel"><h3>In short</h3>
-    <div class="note" style="margin:0">Written by a free AI model on your own PC (${esc(ai.model)}) from the stories below only. It can still get details wrong: tap a number to check the source.</div>${body}</div>`;
+    <div class="note" style="margin:0">Written by AI (${esc(ai.label)}) from the stories below only. It can still get details wrong: tap a number to check the source.</div>${body}</div>`;
 }
 async function runAi() {
   aiBusy = true; render();
@@ -343,6 +406,87 @@ async function runAi() {
   try { const r = await api("/api/ai/summary", { stories: aiStories }); aiText = r.text; }
   catch (e) { aiText = "- Could not write the summary: " + e.message; }
   aiBusy = false; render();
+}
+
+// ---------- what it means (impact)
+function fmtNum(v) { return v >= 1000 ? v.toLocaleString(undefined, { maximumFractionDigits: 0 }) : v.toLocaleString(undefined, { maximumFractionDigits: 2 }); }
+const VERDICT = { "as-expected": "moving as usual", opposite: "moving the other way so far", flat: "barely moved", moved: "", unknown: "no data" };
+function moveRows(rows, live) {
+  let h = `<table>`;
+  for (const w of rows) {
+    const arrow = w.expect === "up" ? "usually ▲" : w.expect === "down" ? "usually ▼" : "either way";
+    let now = live ? "—" : "…";
+    if (w.change != null) {
+      const cls = w.change >= 0 ? "up" : "down";
+      now = `${fmtNum(w.price)}${esc(w.suffix || "")} <span class="${cls}">${w.change >= 0 ? "▲" : "▼"} ${Math.abs(w.change).toFixed(2)}%</span>`;
+      if (VERDICT[w.verdict]) now += ` <span class="vd ${esc(w.verdict)}">${VERDICT[w.verdict]}</span>`;
+    }
+    h += `<tr><td><b>${esc(w.name)}</b></td><td>${arrow}${w.why ? ": " + esc(w.why) : ""}</td><td class="num">${now}</td></tr>`;
+  }
+  return h + `</table>`;
+}
+function impactBox(s) {
+  const pb = data.playbooks?.[s.impact];
+  let h = `<div class="impact-box">`;
+  if (pb) {
+    const live = impactMkts[pb.id], us = pb.us || {};
+    h += `<h4>What usually follows: ${esc(pb.title)}</h4>`;
+    // 1. The US market first
+    h += `<div class="lbl">US market${live ? " · today's move" : ""}</div>`;
+    if (us.note) h += `<div>${esc(us.note)}</div>`;
+    const usRows = live?.us || (data.us_markets || []).map((m) => ({ ...m, expect: us.expect?.[m.key] || "either" }));
+    if (usRows.length) h += moveRows(usRows, !!live);
+    if (us.gain?.length || us.lose?.length) {
+      h += `<div class="gl">`;
+      if (us.gain?.length) h += `<div><div class="lbl likely">US stocks likely to gain</div><ul>${us.gain.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>`;
+      if (us.lose?.length) h += `<div><div class="lbl unlikely">US stocks likely to lose</div><ul>${us.lose.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>`;
+      h += `</div>`;
+    }
+    // 2. The wider picture
+    h += `<div class="lbl likely">Likely next</div><ul>${pb.likely.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
+    if (pb.unlikely?.length) h += `<div class="lbl unlikely">Less likely</div><ul>${pb.unlikely.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
+    const core = new Set((data.us_markets || []).map((m) => m.symbol));
+    const other = live?.watch || (pb.watch || []).filter((w) => !core.has(w.symbol));
+    if (other.length) h += `<div class="lbl">Other markets to watch</div>` + moveRows(other, !!live);
+    if (!live) loadImpactMarkets([pb.id]);
+    // 3. Closer to home, then history
+    if (pb.south_asia) h += `<div class="lbl">Nepal &amp; South Asia</div><div>${esc(pb.south_asia)}</div>`;
+    if (pb.precedent) h += `<div class="lbl">Last time</div><div>${esc(pb.precedent)}</div>`;
+    h += `<div class="fine">${esc(data.disclaimer || "")} Today's moves are against the previous close and include everything else that happened today.</div>`;
+  }
+  if (ai.available) {
+    const busy = impactAiBusy.has(s.id), out = impactAi[s.id];
+    if (out) h += `<div class="lbl">AI explanation · ${esc(ai.label)}</div><div class="ai-out">${esc(out)}</div>
+                   <div class="fine">Written by AI from the headline${pb ? " and the pattern above" : ""}. It can get things wrong: check the source.</div>`;
+    h += `<p><button class="btn" data-impact-ai="${esc(s.id)}" ${busy ? "disabled" : ""}>${busy ? "Thinking… (can take a minute)" : out ? "Explain again" : pb ? "Explain this story with AI" : "Explain with AI what this could lead to"}</button></p>`;
+  } else if (!pb) {
+    h += `<p class="fine">No pattern for this kind of story yet. Paste a free Groq key in Settings (or install Ollama) to have AI explain any story.</p>`;
+  }
+  return h + `</div>`;
+}
+const mktPending = new Set();
+async function loadImpactMarkets(ids) {
+  const need = [...new Set(ids)].filter((id) => id && !impactMkts[id] && !mktPending.has(id));
+  if (!need.length) return;
+  need.forEach((id) => mktPending.add(id));
+  try { Object.assign(impactMkts, await api("/api/impact/markets?ids=" + encodeURIComponent(need.join(",")))); }
+  catch {
+    need.forEach((id) => {
+      const pb = data.playbooks[id] || {}, core = new Set((data.us_markets || []).map((m) => m.symbol));
+      impactMkts[id] = { us: (data.us_markets || []).map((m) => ({ ...m, expect: pb.us?.expect?.[m.key] || "either", verdict: "unknown" })),
+                         watch: (pb.watch || []).filter((w) => !core.has(w.symbol)).map((w) => ({ ...w, verdict: "unknown" })) };
+    });
+  }
+  need.forEach((id) => mktPending.delete(id));
+  render();
+}
+async function explainImpact(id) {
+  const s = findStory(id);
+  if (!s) return;
+  impactAiBusy.add(id); render();
+  try { impactAi[id] = (await api("/api/ai/impact", { story: s })).text; }
+  catch (e) { impactAi[id] = "Could not write the explanation: " + e.message; }
+  impactAiBusy.delete(id); render();
 }
 
 // ---------- markets
@@ -363,20 +507,29 @@ async function loadMarkets() {
 
 // ---------- actions
 function findStory(id) {
-  return allStories().find((s) => s.id === id) || data.noise.find((s) => s.id === id) || savedMap.get(id) || data.top.find((s) => s.id === id);
+  return allStories().find((s) => s.id === id) || (data.events || []).find((s) => s.id === id) || data.noise.find((s) => s.id === id) || savedMap.get(id) || data.top.find((s) => s.id === id);
 }
 async function setState(action, body) {
   try { await api("/api/state", { action, ...body }); } catch (e) { console.warn(e); }
 }
 document.addEventListener("click", async (ev) => {
-  const t = ev.target.closest("[data-open],[data-act],[data-view],#open-settings,#quit,#ai-go");
+  const ext = ev.target.closest("[data-ext]");
+  if (ext) { ev.preventDefault(); api("/api/open", { url: ext.href }).catch(() => window.open(ext.href, "_blank")); return; }
+  const t = ev.target.closest("[data-open],[data-act],[data-view],[data-impact],[data-impact-ai],#open-settings,#quit,#ai-go");
   if (!t) return;
-  if (t.dataset.open !== undefined) {
+  if (t.dataset.impact) {
+    const id = t.dataset.impact;
+    openImpact.has(id) ? openImpact.delete(id) : openImpact.add(id);
+    render();
+  } else if (t.dataset.impactAi) {
+    explainImpact(t.dataset.impactAi);
+  } else if (t.dataset.open !== undefined) {
     ev.preventDefault();
     api("/api/open", { url: t.getAttribute("href") }).catch(() => window.open(t.href, "_blank"));
     const id = t.dataset.open;
     if (!readSet.has(id)) { readSet.add(id); setState("read", { id }); setTimeout(render, 250); }
   } else if (t.dataset.view) {
+    ev.preventDefault();
     view = t.dataset.view; localStorage.setItem("view", view); $("#search").value = ""; render(); window.scrollTo(0, 0);
   } else if (t.dataset.act) {
     const id = t.dataset.id, act = t.dataset.act;
@@ -395,7 +548,7 @@ document.addEventListener("click", async (ev) => {
 });
 $("#refresh").onclick = async () => {
   try { await api("/api/refresh", {}); } catch (e) { alertBar(e.message); }
-  aiText = null; loadMarkets(); setTimeout(load, 600);
+  aiText = null; impactMkts = {}; loadMarkets(); setTimeout(load, 600);
 };
 $("#mark-all").onclick = () => {
   const ids = visible(view === "health" ? [] : storiesFor(view)).map((s) => s.id).filter((id) => !readSet.has(id));
@@ -420,6 +573,11 @@ async function openSettings() {
   $("#set-refresh").value = String(s.refresh_minutes || 60);
   const models = ai.models.length ? ai.models : [];
   $("#set-model").innerHTML = models.length ? models.map((m) => `<option ${m === (s.ai_model || ai.model) ? "selected" : ""}>${esc(m)}</option>`).join("") : `<option value="">Ollama not found</option>`;
+  $("#set-groq").value = "";
+  $("#set-groq").placeholder = s.groq_key_set ? `Key saved (${s.groq_key_hint || "hidden"}). Paste a new one to replace it.` : "gsk_…";
+  $("#set-groq-model").value = s.groq_model || "openai/gpt-oss-120b";
+  $("#set-groq-remove").hidden = !s.groq_key_set;
+  $("#set-groq-state").textContent = s.groq_key_set ? "AI uses Groq." : ai.models.length ? "No Groq key: AI uses Ollama on your PC." : "No AI set up yet: AI buttons are hidden.";
   $("#set-err").textContent = "";
   $("#settings").showModal();
 }
@@ -443,14 +601,25 @@ $("#settings-form").addEventListener("submit", async (e) => {
       hours: +$("#set-hours").value, refresh_minutes: +$("#set-refresh").value,
     };
     if ($("#set-model").value) settings.ai_model = $("#set-model").value;
+    const key = $("#set-groq").value.trim();
+    if (key) {
+      if (!/^gsk_\w{20,}$/.test(key)) throw new Error("That doesn't look like a Groq key. It starts with gsk_ (copy it from console.groq.com/keys).");
+      settings.groq_api_key = key;
+    }
+    settings.groq_model = $("#set-groq-model").value;
     const hoursChanged = data && settings.hours !== data.hours;
     await api("/api/state", { action: "settings", settings });
     $("#settings").close();
     if (hoursChanged) await api("/api/refresh", { hours: settings.hours });
-    ai.model = settings.ai_model || ai.model;
+    ai = await api("/api/ai/status").catch(() => ai);
     load();
   } catch (err) { $("#set-err").textContent = err.message; }
 });
+$("#set-groq-remove").onclick = async () => {
+  await api("/api/state", { action: "settings", settings: { groq_api_key: "" } });
+  ai = await api("/api/ai/status").catch(() => ai);
+  $("#settings").close(); render();
+};
 $("#set-reset").onclick = async () => { await api("/api/state", { action: "reset_settings" }); $("#settings").close(); load(); };
 
 // ---------- start
@@ -463,7 +632,7 @@ $("#set-reset").onclick = async () => { await api("/api/state", { action: "reset
     const before = data?.fetched;
     try {
       const fresh = await api("/api/brief");
-      if (fresh.fetched !== before || fresh.busy !== data?.busy) { data = fresh; readSet = new Set(fresh.read); savedMap = new Map(fresh.saved.map((s) => [s.id, s])); render(); }
+      if (fresh.fetched !== before || fresh.busy !== data?.busy) { data = fresh; readSet = new Set(fresh.read); savedMap = new Map(fresh.saved.map((s) => [s.id, s])); noteNew(); impactMkts = {}; render(); }
       else { data.age_minutes = fresh.age_minutes; }
     } catch {}
   }, 60000);
