@@ -11,6 +11,11 @@ ranked so that the stories that matter to you come first:
     never deleted, so you can check that nothing important was hidden.
   * Read stories fade, you can save stories for later, and hide ones you don't want.
   * A strip of market prices (S&P 500, Nifty, gold, oil, 10-year yield, bitcoin...).
+  * What it means: market-moving events (a rate hike, an oil shock, new tariffs...) get a
+    "What happens next" panel: what usually follows, what is less likely, which markets to
+    watch with today's live moves, and the effect on Nepal and South Asia (impact_playbooks.json).
+  * A NEW mark on stories that arrived since you last looked, and a failing source keeps
+    showing its last good headlines instead of disappearing.
   * Optional: a 5-bullet summary written by a free AI model running on your own PC
     (Ollama). It is clearly labelled and every bullet links to its sources.
 
@@ -44,6 +49,7 @@ import requests
 HERE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 sys.path.insert(0, str(HERE))
 from daily_brief import Item, cluster_items, fetch_feed, same_story, tokens  # noqa: E402
+from impact import Impact, ai_prompt, verdict  # noqa: E402
 
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) daily-brief-app/2.0"
 OLLAMA = "http://127.0.0.1:11434"
@@ -109,7 +115,7 @@ class Store:
                 s["hidden"] = [i for i in s["hidden"] if i not in ids]
             elif action == "save" and body.get("story"):
                 st = body["story"]
-                s["saved"][st["id"]] = {k: st.get(k) for k in ("id", "title", "link", "source", "summary", "published", "tags")}
+                s["saved"][st["id"]] = {k: st.get(k) for k in ("id", "title", "link", "source", "summary", "published", "tags", "impact")}
             elif action == "unsave":
                 for i in ids:
                     s["saved"].pop(i, None)
@@ -172,7 +178,11 @@ def story_id(link: str) -> str:
     return hashlib.sha1(link.encode("utf-8")).hexdigest()[:14]
 
 
-def build_story(cl, section: str, edition: str, ranker: Ranker, now: datetime, hours: int, weights: dict) -> dict:
+IMPACT_BOOST = 2.5  # market-moving events rank higher
+
+
+def build_story(cl, section: str, edition: str, ranker: Ranker, now: datetime, hours: int, weights: dict,
+                impact: Impact | None = None) -> dict:
     lead = cl.lead
     text = " ".join([lead.title, lead.summary] + [i.title for i in cl.items])
     tags, boost = ranker.tags(text)
@@ -184,6 +194,9 @@ def build_story(cl, section: str, edition: str, ranker: Ranker, now: datetime, h
     funding = m.group(1).strip() if m else None
     if funding and "Startups" not in tags:
         tags.append("Startups")
+    pid = impact.match(lead.title, *[i.title for i in cl.items if i is not lead]) if impact else None
+    if pid:
+        score += float(impact.by_id[pid].get("weight", IMPACT_BOOST))
     return {
         "id": story_id(lead.link),
         "title": lead.title,
@@ -199,6 +212,7 @@ def build_story(cl, section: str, edition: str, ranker: Ranker, now: datetime, h
         "section": section,
         "edition": edition,
         "noise": ranker.noise(lead.title),
+        "impact": pid,
     }
 
 
@@ -214,6 +228,7 @@ class Brief:
         self.busy = False
         self.data: dict | None = None
         self.raw: dict | None = None  # fetched items, so settings changes re-rank without refetching
+        self.impact = Impact(HERE / "impact_playbooks.json")
         if cache_path.exists():
             try:
                 self.raw = self._raw_from_json(json.loads(cache_path.read_text(encoding="utf-8")))
@@ -235,7 +250,8 @@ class Brief:
     def _raw_from_json(d: dict) -> dict:
         d["fetched"] = datetime.fromisoformat(d["fetched"])
         for s in d["sections"]:
-            s["items"] = [Item(i["title"], i["link"], i["summary"], i["source"], datetime.fromisoformat(i["published"]))
+            s["items"] = [Item(i["title"], i["link"], i["summary"], i["source"], datetime.fromisoformat(i["published"]),
+                               i.get("feed", ""))
                           for i in s["items"]]
         return d
 
@@ -252,6 +268,16 @@ class Brief:
         with ThreadPoolExecutor(max_workers=12) as pool:
             results = list(pool.map(lambda j: fetch_feed(j[2], since, j[2].get("max_items", per_feed)), jobs))
 
+        # A source that fails this time keeps its last good headlines (still inside the time window),
+        # so a rate limit or a blip doesn't make its news vanish.
+        with self.lock:
+            prev = self.raw
+        earlier: dict[str, list[Item]] = {}
+        for s in (prev or {}).get("sections", []):
+            for it in s["items"]:
+                if it.feed and it.published >= since:
+                    earlier.setdefault(it.feed, []).append(it)
+
         sections, health, ok = [], [], 0
         seen: set[str] = set()
         by_sec: dict[tuple[str, str], list[Item]] = {}
@@ -259,9 +285,11 @@ class Brief:
             key = (ed["id"], sec["title"])
             by_sec.setdefault(key, [])
             if err:
-                health.append({"feed": feed["name"], "error": err})
-                continue
-            ok += 1
+                kept = earlier.get(feed["name"], [])
+                health.append({"feed": feed["name"], "error": err, "kept": len(kept)})
+                items = kept
+            else:
+                ok += 1
             for it in items:
                 if it.link not in seen:
                     seen.add(it.link)
@@ -317,13 +345,15 @@ class Brief:
             return {"empty": True, "busy": self.busy}
         settings = self.store.settings()
         ranker = Ranker(settings)
+        self.impact.reload()  # picks up edits to impact_playbooks.json without a restart
         now = datetime.now(timezone.utc)
         hours = raw["hours"]
         state = self.store.state
         hidden = set(state["hidden"])
         sections, noise, everything = [], [], []
         for sec in raw["sections"]:
-            stories = [build_story(cl, sec["title"], sec["edition"], ranker, raw["fetched"], hours, raw["weights"])
+            stories = [build_story(cl, sec["title"], sec["edition"], ranker, raw["fetched"], hours, raw["weights"],
+                                   self.impact)
                        for cl in cluster_items(sec["items"])]
             keep = []
             for s in stories:
@@ -351,8 +381,22 @@ class Brief:
             top.append(s)
             if len(top) >= 12:
                 break
+
+        # What it means: the market-moving events of the day, each once, most important first.
+        # Two headlines about the same kind of event (two BOJ-hike stories) show once: the higher-ranked.
+        events, ev_seen = [], set()
+        for s in sorted(everything, key=lambda s: -s["score"]):
+            if not s["impact"] or s["impact"] in ev_seen:
+                continue
+            ev_seen.add(s["impact"])
+            events.append(s)
+            if len(events) >= 12:
+                break
+        used = {s["impact"] for s in everything + noise if s["impact"]}
+        playbooks = {pid: self.impact.public(pid) for pid in used}
         return {
             "empty": False, "busy": self.busy,
+            "events": events, "playbooks": playbooks, "disclaimer": self.impact.disclaimer,
             "fetched": raw["fetched"].isoformat(), "age_minutes": int((now - raw["fetched"]).total_seconds() // 60),
             "hours": hours, "feeds_ok": raw["feeds_ok"], "feeds_total": raw["feeds_total"], "health": raw["health"],
             "timezone": raw["timezone"], "editions": raw["editions"], "sections": sections, "top": top,
@@ -363,14 +407,14 @@ class Brief:
 # ----------------------------------------------------------------------------
 # Markets (Yahoo Finance public chart data; no key needed)
 # ----------------------------------------------------------------------------
-_market_cache: dict = {"at": 0.0, "data": None}
+_quote_cache: dict[str, tuple[float, dict]] = {}  # symbol -> (time, quote), kept 10 minutes
 
 
 def fetch_markets(symbols: list[dict]) -> list[dict]:
-    if _market_cache["data"] is not None and time.time() - _market_cache["at"] < 600:
-        return _market_cache["data"]
-
     def one(m: dict) -> dict:
+        hit = _quote_cache.get(m["symbol"])
+        if hit and time.time() - hit[0] < 600:
+            return {**hit[1], "name": m["name"], "suffix": m.get("suffix", "")}
         out = {"name": m["name"], "symbol": m["symbol"], "suffix": m.get("suffix", "")}
         try:
             r = requests.get(f"https://query1.finance.yahoo.com/v8/finance/chart/{m['symbol']}",
@@ -381,14 +425,27 @@ def fetch_markets(symbols: list[dict]) -> list[dict]:
             price = res["meta"].get("regularMarketPrice") or closes[-1]
             prev = closes[-2] if len(closes) >= 2 else res["meta"].get("chartPreviousClose")
             out.update(price=price, change=(price - prev) / prev * 100 if prev else None)
+            _quote_cache[m["symbol"]] = (time.time(), out)
         except Exception as exc:
             out["error"] = type(exc).__name__
         return out
 
     with ThreadPoolExecutor(max_workers=6) as pool:
-        data = list(pool.map(one, symbols))
-    _market_cache.update(at=time.time(), data=data)
-    return data
+        return list(pool.map(one, symbols))
+
+
+def impact_markets(impact: Impact, ids: list[str]) -> dict:
+    """Today's move of every market the given playbooks watch, judged against the usual direction."""
+    quotes = {q["symbol"]: q for q in fetch_markets(impact.symbols(ids))}
+    out = {}
+    for pid in ids:
+        rows = []
+        for w in (impact.by_id.get(pid) or {}).get("watch", []):
+            q = quotes.get(w["symbol"], {})
+            rows.append({**w, "price": q.get("price"), "change": q.get("change"),
+                         "verdict": verdict(w.get("expect", "either"), q.get("change"))})
+        out[pid] = rows
+    return out
 
 
 # ----------------------------------------------------------------------------
@@ -419,6 +476,13 @@ def ai_summary(stories: list[dict], model: str) -> str:
     r.raise_for_status()
     text = r.json().get("response", "")
     return re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()  # some models show their reasoning
+
+
+def ai_impact(story: dict, playbook: dict | None, model: str) -> str:
+    r = requests.post(f"{OLLAMA}/api/generate", json={"model": model, "prompt": ai_prompt(story, playbook),
+                                                       "stream": False, "options": {"temperature": 0.2}}, timeout=300)
+    r.raise_for_status()
+    return re.sub(r"<think>.*?</think>", "", r.json().get("response", ""), flags=re.S).strip()
 
 
 # ----------------------------------------------------------------------------
@@ -477,6 +541,9 @@ def make_handler(brief: Brief, store: Store, port: int, on_quit, on_show=None):
                 self._send(200, brief.ranked())
             elif url.path == "/api/markets":
                 self._send(200, fetch_markets(store.settings().get("markets", [])))
+            elif url.path == "/api/impact/markets":
+                ids = [i for i in (q.get("ids", [""])[0]).split(",") if i in brief.impact.by_id][:12]
+                self._send(200, impact_markets(brief.impact, ids))
             elif url.path == "/api/settings":
                 self._send(200, store.settings())
             elif url.path == "/api/ai/status":
@@ -515,6 +582,14 @@ def make_handler(brief: Brief, store: Store, port: int, on_quit, on_show=None):
                         return self._send(400, {"error": "Ollama is not running or has no model installed."})
                     stories = body.get("stories") or []
                     self._send(200, {"model": model, "text": ai_summary(stories[:15], model)})
+                elif path == "/api/ai/impact":
+                    models = ollama_models()
+                    model = store.settings().get("ai_model") or (models[0] if models else "")
+                    if not model:
+                        return self._send(400, {"error": "Ollama is not running or has no model installed."})
+                    story = body.get("story") or {}
+                    playbook = brief.impact.by_id.get(str(story.get("impact") or ""))
+                    self._send(200, {"model": model, "text": ai_impact(story, playbook, model)})
                 elif path == "/api/show":
                     if on_show:
                         on_show(str(body.get("view") or "app"))

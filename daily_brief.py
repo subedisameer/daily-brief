@@ -62,6 +62,7 @@ class Item:
     summary: str
     source: str
     published: datetime  # timezone-aware, UTC
+    feed: str = ""  # name of the feed it came from (source can differ for news-search feeds)
 
 
 @dataclass
@@ -180,7 +181,7 @@ def fetch_feed(feed: dict, since: datetime, max_items: int) -> tuple[list[Item],
             summary = clean_text(entry.get("summary") or entry.get("description") or "")
             if summary.lower() == title.lower() or summary.lower().startswith(title.lower()[:40]):
                 summary = ""
-        items.append(Item(title, link, shorten(summary), source, published))
+        items.append(Item(title, link, shorten(summary), source, published, name))
     return items, None
 
 

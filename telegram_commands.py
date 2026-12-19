@@ -7,7 +7,10 @@ How it fits together:
            -> this script fetches the past 24 hours of news (same sources, ranking and noise
               filter as the desktop app) and replies in the chat. About a minute in all.
 
-Commands:  /brief (top stories, then every brief)  /top  /tech  /business  /economy  /help
+Commands:  /brief (top stories, what they mean, then every brief)  /top  /impact  /tech  /business
+           /economy  /events  /economist  /help
+Market-moving events (a rate hike, an oil shock, new tariffs...) come with what usually happens
+next, from impact_playbooks.json: general patterns from past events, clearly labelled.
 Only chats listed in TELEGRAM_CHAT_ID (comma-separated) get an answer.
 
 Usage:  python telegram_commands.py --chat 123456789 --command /brief
@@ -30,8 +33,9 @@ LIMIT = 3900  # Telegram allows 4096 characters per message
 
 HELP = (
     "<b>Daily Brief commands</b>\n"
-    "/brief: top stories, then every brief\n"
+    "/brief: top stories, what they mean, then every brief\n"
     "/top: the most important stories only\n"
+    "/impact: today's market-moving events and what usually happens next\n"
     "/tech: technology (AI, chips, robotics, IT)\n"
     "/business: business, finance and startups\n"
     "/economy: economy, world events and a short geopolitics section\n"
@@ -41,7 +45,7 @@ HELP = (
 )
 EDITION_FOR = {"/tech": "tech", "/business": "business-startups", "/economy": "economy-world"}
 SECTION_FOR = {"/events": "Global events", "/economist": "The Economist"}  # section title starts with
-KNOWN = {"/brief", "/top", "/help", "/start", *EDITION_FOR, *SECTION_FOR}
+KNOWN = {"/brief", "/top", "/impact", "/help", "/start", *EDITION_FOR, *SECTION_FOR}
 
 
 def call(token: str, method: str, params: dict) -> dict:
@@ -73,7 +77,8 @@ def h(text: str) -> str:
 def line(s: dict) -> str:
     who = f"{s['outlets']} outlets" if s["outlets"] > 1 else s["source"]
     extra = f", raised {s['funding']}" if s.get("funding") else ""
-    return f'• <a href="{html.escape(s["link"], quote=True)}">{h(s["title"])}</a> ({h(who)}{h(extra)})'
+    mark = "⚡ " if s.get("impact") else ""
+    return f'• {mark}<a href="{html.escape(s["link"], quote=True)}">{h(s["title"])}</a> ({h(who)}{h(extra)})'
 
 
 def chunk(blocks: list[str]) -> list[str]:
@@ -93,6 +98,57 @@ def chunk(blocks: list[str]) -> list[str]:
 def top_block(data: dict) -> str:
     rows = [line(s) for s in data["top"]]
     return "<b>★ Top today</b>\n" + ("\n".join(rows) if rows else "Nothing yet.")
+
+
+def live_moves(data: dict) -> dict:
+    """Today's move of the markets each event's playbook watches; empty if prices can't be fetched."""
+    try:
+        from app import impact_markets
+        from impact import Impact
+
+        ids = [s["impact"] for s in data.get("events") or []]
+        return impact_markets(Impact(HERE / "impact_playbooks.json"), ids)
+    except Exception as exc:  # prices are a bonus: never let them stop the reply
+        print(f"Market prices unavailable: {exc}", file=sys.stderr)
+        return {}
+
+
+MARK = {"as-expected": " ✓ as usual", "opposite": " ✗ other way so far", "flat": " (flat)"}
+
+
+def impact_block(data: dict, full: bool = False, moves: dict | None = None) -> str:
+    """What it means: each market-moving event with what usually follows. full=True for /impact."""
+    events = data.get("events") or []
+    if not events:
+        return ("<b>⚡ What it means</b>\nNo big market-moving events (rate decisions, oil shocks, tariffs, "
+                "wars, crashes...) in the past day." if full else "")
+    parts = ["<b>⚡ What it means</b>"]
+    for s in events[: 8 if full else 3]:
+        pb = (data.get("playbooks") or {}).get(s["impact"])
+        if not pb:
+            continue
+        parts.append("")
+        parts.append(f'<a href="{html.escape(s["link"], quote=True)}">{h(s["title"])}</a>')
+        parts.append(f"<i>Pattern: {h(pb['title'])}</i>")
+        likely = pb.get("likely", [])[: 4 if full else 2]
+        parts += [f"▲ Likely: {h(x)}" for x in likely]
+        parts += [f"▽ Less likely: {h(x)}" for x in pb.get("unlikely", [])[: 2 if full else 1]]
+        if full and pb.get("watch"):
+            arrows = {"up": "usually ↑", "down": "usually ↓"}
+            rows = (moves or {}).get(pb["id"]) or pb["watch"]
+            parts.append("Watch:")
+            for w in rows:
+                today = ""
+                if w.get("change") is not None:
+                    today = f", today {'▲' if w['change'] >= 0 else '▼'}{abs(w['change']):.2f}%{MARK.get(w.get('verdict'), '')}"
+                parts.append(f"  {h(w['name'])} ({arrows.get(w.get('expect'), 'either way')}{today})")
+        if full and pb.get("south_asia"):
+            parts.append(f"Nepal: {h(pb['south_asia'])}")
+        if full and pb.get("precedent"):
+            parts.append(f"Last time: {h(pb['precedent'])}")
+    parts.append("")
+    parts.append(f"<i>{h(data.get('disclaimer') or '')}</i>")
+    return "\n".join(parts)
 
 
 def edition_block(data: dict, edition_id: str, short: bool = False) -> str:
@@ -121,12 +177,16 @@ def replies_for(word: str, data: dict) -> list[str]:
     head = (f"<b>Daily Brief</b> · past {data['hours']} hours · "
             f"{data['feeds_ok']}/{data['feeds_total']} sources responded")
     if word == "/top":
-        return chunk([head, top_block(data)])
+        return chunk([head, top_block(data)] + ([impact_block(data)] if data.get("events") else []))
+    if word == "/impact":
+        return chunk([head, impact_block(data, full=True, moves=live_moves(data))])
     if word in SECTION_FOR:
         return chunk([head, section_block(data, SECTION_FOR[word])])
     if word in EDITION_FOR:
         return chunk([head, edition_block(data, EDITION_FOR[word])])
     blocks = [head, top_block(data)]
+    if data.get("events"):
+        blocks += ["", impact_block(data)]
     for e in data["editions"]:
         blocks.append("")
         blocks.append(edition_block(data, e["id"], short=True))
