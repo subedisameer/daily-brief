@@ -28,6 +28,14 @@ py -m venv .venv
 .venv\Scripts\python app.py
 ```
 
+Before opening a pull request, run the checks (GitHub runs them too):
+
+```powershell
+.venv\Scripts\pip install -r requirements-dev.txt
+.venv\Scripts\python -m ruff check .
+.venv\Scripts\python -m pytest
+```
+
 * Keep pull requests small and focused, and say in the description what you changed and how you checked it.
 * For UI changes, add a screenshot.
 * For new feeds, say how many items the feed returned in the last 24 hours.
@@ -41,6 +49,8 @@ py -m venv .venv
 | `daily_brief.py` | Feed fetching, story matching and the PDF briefs |
 | `telegram_commands.py` | Builds and sends the Telegram replies |
 | `worker/` | Cloudflare Worker that receives Telegram commands |
+| `tests/` | Automated tests, no network needed |
+| `.claude/` | Claude Code setup: edit check, `/add-command`, `/release` and the test-writer agent |
 | `packaging/` | PyInstaller + Inno Setup build for the Windows installers |
 | `.github/workflows/` | Telegram replies, PDF briefs and release builds |
 | `sources.json`, `app_settings.json` | Sources, interests, muted words and market symbols |

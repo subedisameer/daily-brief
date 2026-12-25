@@ -5,3 +5,6 @@ build/
 dist/
 .venv-build/
 .wrangler/
+.pytest_cache/
+.ruff_cache/
+.claude/settings.local.json

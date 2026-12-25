@@ -34,6 +34,15 @@ jobs:
             choco install innosetup -y --no-progress
           }
 
+      - name: Run the checks
+        shell: pwsh
+        run: |
+          pip install -r requirements-dev.txt
+          python -m ruff check .
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          python -m pytest
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
       - name: Work out the version
         id: v
         shell: pwsh

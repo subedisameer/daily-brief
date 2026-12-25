@@ -1,0 +1,5 @@
+# Only real mistakes (undefined names, unused code, likely bugs), not code layout.
+target-version = "py310"
+
+[lint]
+select = ["F", "E9", "B"]

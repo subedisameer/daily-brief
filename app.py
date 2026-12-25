@@ -35,8 +35,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
-from zoneinfo import ZoneInfo
+from urllib.parse import urlparse
 
 import requests
 
@@ -255,7 +254,7 @@ class Brief:
         sections, health, ok = [], [], 0
         seen: set[str] = set()
         by_sec: dict[tuple[str, str], list[Item]] = {}
-        for (ed, sec, feed), (items, err) in zip(jobs, results):
+        for (ed, sec, feed), (items, err) in zip(jobs, results, strict=True):
             key = (ed["id"], sec["title"])
             by_sec.setdefault(key, [])
             if err:
@@ -459,7 +458,6 @@ def make_handler(brief: Brief, store: Store, port: int, on_quit, on_show=None):
             if not self._guard():
                 return
             url = urlparse(self.path)
-            q = parse_qs(url.query)
             if url.path == "/":
                 self._send(200, ui.read_bytes(), "text/html; charset=utf-8")
             elif url.path == "/widget":

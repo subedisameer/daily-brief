@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv",
+            "args": ["run", "--quiet", "--no-project", "--with", "ruff", "python", "${CLAUDE_PROJECT_DIR}/.claude/hooks/check_edit.py"],
+            "timeout": 60
+          }
+        ]
+      }
+    ]
+  }
+}

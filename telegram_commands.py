@@ -7,7 +7,8 @@ How it fits together:
            -> this script fetches the past 24 hours of news (same sources, ranking and noise
               filter as the desktop app) and replies in the chat. About a minute in all.
 
-Commands:  /brief (top stories, then every brief)  /top  /tech  /business  /economy  /help
+Commands:  /brief (top stories, then every brief)  /top  /tech  /business  /economy
+           /events  /economist  /help
 Only chats listed in TELEGRAM_CHAT_ID (comma-separated) get an answer.
 
 Usage:  python telegram_commands.py --chat 123456789 --command /brief
