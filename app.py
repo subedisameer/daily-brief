@@ -35,7 +35,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 import requests
 
@@ -458,6 +458,7 @@ def make_handler(brief: Brief, store: Store, port: int, on_quit, on_show=None):
             if not self._guard():
                 return
             url = urlparse(self.path)
+            q = parse_qs(url.query)  # noqa: F841 (used by pages being added on another branch)
             if url.path == "/":
                 self._send(200, ui.read_bytes(), "text/html; charset=utf-8")
             elif url.path == "/widget":
