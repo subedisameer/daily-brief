@@ -212,7 +212,7 @@ const safeUrl = (u) => /^https?:\/\//i.test(u || "") ? u : "#";
 
 let data = null, view = localStorage.getItem("view") || "top", ai = { available: false, models: [] };
 let readSet = new Set(), savedMap = new Map(), aiText = null, aiStories = [], aiBusy = false;
-let sig = null, sigList = localStorage.getItem("sigList") || "", sigAll = false, folio = null;
+let sig = null, sigList = localStorage.getItem("sigList") || "", sigAll = false, folio = null, jumps = null;
 $("#hide-read").checked = localStorage.getItem("hideRead") === "1";
 
 async function api(path, body) {
@@ -263,11 +263,11 @@ const unread = (list) => list.filter((s) => !readSet.has(s.id)).length;
 
 // ---------- render
 function renderNav() {
-  const items = [["top", "★  Top today"], ["portfolio", "My portfolio"]];
+  const items = [["top", "★  Top today"], ["portfolio", "My portfolio"], ["jumps", "Big jumps"]];
   if (data && !data.empty) for (const e of data.editions) items.push([e.id, shortName(e.title)]);
   let html = `<div class="brand"><img src="/icon.png" alt="">Daily Brief</div><div class="brand-sub">Only what matters, past ${data?.hours ?? 24}h</div>`;
   for (const [id, label] of items) {
-    const n = id === "portfolio" ? folioCount() : data && !data.empty ? unread(storiesFor(id)) : "";
+    const n = id === "jumps" ? (jumps?.result?.rows || []).filter((r) => r.green).length || "" : id === "portfolio" ? folioCount() : data && !data.empty ? unread(storiesFor(id)) : "";
     html += `<button class="nav-item ${view === id ? "active" : ""}" data-view="${esc(id)}"><span>${esc(label)}</span><span class="count">${n}</span></button>`;
   }
   html += `<div class="nav-sep"></div>`;
@@ -325,6 +325,7 @@ function render() {
   const titles = { top: "Top today", saved: "Saved for later", noise: "Filtered out", health: "Sources", signals: "Watchlist signals" };
   if (view === "signals") { $("#view-title").textContent = titles.signals; renderSignals(); return; }
   if (view === "portfolio") { $("#view-title").textContent = "My portfolio"; renderPortfolio(); return; }
+  if (view === "jumps") { $("#view-title").textContent = "Big jumps"; renderJumps(); return; }
   if (!data || data.empty) {
     $("#view-title").textContent = "Daily Brief";
     $("#meta-line").textContent = "First run: fetching news from all sources…";
@@ -486,7 +487,9 @@ $("#sig-tg-test").onclick = async () => {
   catch (err) { $("#sig-err").textContent = err.message; }
 };
 document.addEventListener("change", (e) => {
-  if (e.target.id === "folio-list") {
+  if (e.target.id === "jumps-notify") {
+    api("/api/state", { action: "settings", settings: { jumps_notify: e.target.checked } }).then(() => loadJumps(false));
+  } else if (e.target.id === "folio-list") {
     api("/api/state", { action: "settings", settings: { portfolio_list: e.target.value } }).then(() => loadPortfolio(true));
   } else if (e.target.id === "sig-filter") { sigList = e.target.value; localStorage.setItem("sigList", sigList); render(); }
   else if (e.target.id === "sig-all") { sigAll = e.target.checked; render(); }
@@ -540,6 +543,39 @@ function renderPortfolio() {
   $("#content").innerHTML = html;
 }
 
+// ---------- big jumps: any US stock up 25%+ today on a green candle
+async function loadJumps(refresh) {
+  try { jumps = await api("/api/jumps" + (refresh ? "?refresh=1" : "")); } catch { return; }
+  if (view === "jumps") render(); else renderNav();
+  if (jumps.busy) setTimeout(() => loadJumps(false), 2500);
+}
+const fmtCap = (v) => v == null ? "" : v >= 1e9 ? "$" + (v / 1e9).toFixed(1) + "B" : "$" + Math.round(v / 1e6) + "M";
+function jumpCard(r) {
+  let chips = `<span class="chip call-buy">+${r.change.toFixed(1)}% today</span><span class="chip ${r.green ? "good" : "bad"}">${r.green ? "Green candle" : "Faded below the open"}</span>`;
+  if (r.rel_volume) chips += `<span class="chip ${r.rel_volume >= 5 ? "multi" : ""}">Volume ${r.rel_volume.toFixed(1)}x normal</span>`;
+  if (r.market_cap) chips += `<span class="chip">Market value ${fmtCap(r.market_cap)}</span>`;
+  if (r.from_52w_high != null) chips += `<span class="chip">${r.from_52w_high >= -1 ? "At a 52-week high" : Math.abs(r.from_52w_high).toFixed(0) + "% below its 52-week high"}</span>`;
+  for (const l of r.lists || []) chips += `<span class="chip sec">${esc(l)}</span>`;
+  const news = (r.news || []).map((n) => `<li><a href="${esc(safeUrl(n.link))}" data-ext="1">${esc(n.title)}</a><span class="src" style="color:var(--faint);white-space:nowrap">${esc(n.source)} · ${ago(n.published)}</span></li>`).join("");
+  return `<article class="card"><div class="chips">${chips}</div>
+    <div class="tick">${esc(r.ticker)}<span class="nm">${esc(r.name)} · ${esc(r.exchange || "")}</span><span class="px">${fmtPx(r.price)}</span></div>
+    <div class="sig-meta">Opened ${fmtPx(r.open)}, previous close ${fmtPx(r.prev_close)}, high ${fmtPx(r.high)}</div>
+    ${news ? `<ul class="sig-news">${news}</ul>` : `<div class="sig-meta">No headline found yet that explains the move.</div>`}</article>`;
+}
+function renderJumps() {
+  if (!jumps) { $("#content").innerHTML = `<div class="banner">Checking the market…</div>`; loadJumps(false); return; }
+  const res = jumps.result, rows = res?.rows || [];
+  const green = rows.filter((r) => r.green), faded = rows.filter((r) => !r.green);
+  $("#meta-line").innerHTML = res ? `Checked ${ago(res.ran_at)} · ${jumps.market_open ? "US market open: checks every 15 minutes" : "US market closed: showing the last session"}` : "Checking…";
+  let html = `<div class="panel"><div class="sig-head"><div><b>Every US-listed stock up ${jumps.min_pct}% or more today on a green candle</b><div class="note" style="margin:2px 0 0">Nasdaq, NYSE and NYSE American stocks above $1 with at least 300,000 shares traded. Green means the price is above today's open, so the jump is holding. You get a Windows notification for each new one${jumps.notify ? "" : " (turned off)"}, and a Telegram message if you set that up under Watchlist signals.</div></div>
+    <div class="controls"><label class="toggle"><input type="checkbox" id="jumps-notify" ${jumps.notify ? "checked" : ""}> Notify me</label><button class="btn primary" id="jumps-refresh" ${jumps.busy ? "disabled" : ""}>${jumps.busy ? "Checking…" : "Check now"}</button></div></div></div>`;
+  if (res?.error) html += `<div class="err">Last check failed: ${esc(res.error)}</div>`;
+  html += green.length ? green.map(jumpCard).join("") : `<div class="banner">No stock is up ${jumps.min_pct}% on a green candle right now.</div>`;
+  if (faded.length) html += `<h2>Up ${jumps.min_pct}%+ but below the open (${faded.length})</h2>` + faded.map(jumpCard).join("");
+  html += `<p class="note">A big jump is a reason to look, not proof of a good buy: many of these are tiny companies, and some give the gain back within days. Check the news behind the move and the size of the company first. Prices from Yahoo Finance can be about 15 minutes late. Nothing here places trades.</p>`;
+  $("#content").innerHTML = html;
+}
+
 // ---------- AI summary (optional, local)
 function aiPanel() {
   if (!ai.available) return "";
@@ -587,13 +623,14 @@ async function setState(action, body) {
   try { await api("/api/state", { action, ...body }); } catch (e) { console.warn(e); }
 }
 document.addEventListener("click", async (ev) => {
-  const t = ev.target.closest("[data-open],[data-ext],[data-act],[data-view],#open-settings,#quit,#ai-go,#sig-edit,#sig-edit2,#sig-scan,#folio-refresh");
+  const t = ev.target.closest("[data-open],[data-ext],[data-act],[data-view],#open-settings,#quit,#ai-go,#sig-edit,#sig-edit2,#sig-scan,#folio-refresh,#jumps-refresh");
   if (!t) return;
   if (t.dataset.ext !== undefined) {
     ev.preventDefault();
     api("/api/open", { url: t.getAttribute("href") }).catch(() => window.open(t.href, "_blank"));
   } else if (t.id === "sig-edit" || t.id === "sig-edit2") openSignalsDialog();
   else if (t.id === "folio-refresh") loadPortfolio(true);
+  else if (t.id === "jumps-refresh") loadJumps(true);
   else if (t.id === "sig-scan") {
     try { sig = await api("/api/signals/scan", {}); } catch (e) { alertBar(e.message); }
     render(); loadSignals();
@@ -685,6 +722,8 @@ $("#set-reset").onclick = async () => { await api("/api/state", { action: "reset
   loadMarkets();
   loadSignals();
   loadPortfolio(false);
+  loadJumps(false);
+  setInterval(() => { if (!jumps?.busy) loadJumps(false); }, 5 * 60000);
   setInterval(() => { if (!folio?.busy) loadPortfolio(false); }, 10 * 60000);
   setInterval(() => { if (!sig?.busy) loadSignals(); }, 5 * 60000);   // pick up the automatic scans
   api("/api/ai/status").then((r) => { ai = r; if (view === "top") render(); }).catch(() => {});
