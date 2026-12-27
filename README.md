@@ -107,8 +107,9 @@ checks Yahoo Finance's free screener every 15 minutes for stocks up 25% or more 
 least 300,000 shares traded. *Green* means the price is above the day's open, so the jump is holding rather than
 fading. Each new green jump pops up a Windows notification once a day (untick *Notify me* in the view to stop them),
 and goes to Telegram too if you turned that on under Watchlist signals. Jumps that fell back below the open are listed
-separately, without a notification. A jump is a reason to look, not a buy signal: many of these are tiny companies,
-and some give the gain back within days.
+separately, without a notification. A jump is news, not a buy signal: in US data from 2021 to 2026, the typical stock
+bought the day after a 25% jump was about 9% lower three months later and 28% lower a year later, and green candles
+did no better than red ones.
 
 **Without the app.** `signals.py` also runs on its own, for example from Windows Task Scheduler:
 
