@@ -1,0 +1,586 @@
+#!/usr/bin/env python3
+"""Watchlist signals: EMA trend and timing signals, headlines and upcoming earnings for your own tickers.
+
+Free to run: prices, earnings dates, analyst targets and headlines come from Yahoo Finance's public
+endpoints, with no account, API key or AI model. Nothing here places trades.
+
+What each ticker gets (daily closes, EMAs 9/21/50/200):
+  * Trend: Up (price and 50 EMA above the 200 EMA), Down (both below) or Mixed.
+  * Signals from the last few sessions: 9/21 EMA crosses, 50 EMA reclaims and breaks,
+    golden and death crosses, pullbacks that held the 21 or 50 EMA, and "extended" warnings.
+  * A bucket: Act (entry signal in an uptrend), Caution (exit or trim signal), Wait for earnings,
+    Watch (setting up, extended, or earnings within 14 days) or No signal.
+  * The EMA line that would cancel the call, the next earnings date, the analyst target, and the
+    latest headlines with a simple keyword tone (good / bad), which is a guess, not a judgement.
+
+How much to trust the signals (10 years, 55 large and mid caps, next 20 trading days versus a
+random day): a 9 EMA crossing above the 21 EMA did about 1.1 points better; a pullback to the
+21 EMA and a close below the 50 EMA had almost no edge; a 9 EMA crossing below the 21 EMA did
+about 0.5 points worse. Treat them as a shortlist of what to look at, not as buy and sell orders.
+
+Command line (works without the desktop app, e.g. from Windows Task Scheduler):
+  python signals.py --lists mylists.txt              # print the report
+  python signals.py --lists mylists.txt --telegram   # also send it to Telegram
+  python signals.py                                  # use the watchlists saved in the app
+List files: one list per line as "List name: AAPL, MSFT, NVDA", or one ticker per line.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import re
+import sys
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+import requests
+
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) daily-brief-signals/1.0"
+YF1 = "https://query1.finance.yahoo.com"
+YF2 = "https://query2.finance.yahoo.com"
+CRYPTO = {"BTC", "ETH", "SOL", "XRP", "DOGE", "ADA", "AVAX", "LINK", "LTC", "DOT", "BNB", "SUI", "HYPE"}
+BUCKETS = ["Act: entry signal", "Caution: exit/trim signal", "Wait for earnings",
+           "Watch: setting up or catalyst soon", "No signal"]
+
+GOOD_WORDS = ["upgrade", "upgraded", "upgrades", "beats", "beat estimates", "tops estimates", "raises guidance",
+              "raised guidance", "raises outlook", "record", "surges", "soars", "jumps", "rallies", "approval",
+              "approved", "wins", "awarded", "contract", "buyback", "repurchase", "partnership", "outperform",
+              "price target raised", "raises price target", "strong demand", "all-time high"]
+BAD_WORDS = ["downgrade", "downgraded", "downgrades", "misses", "missed", "cuts guidance", "lowers guidance",
+             "cuts outlook", "plunges", "plunge", "tumbles", "slides", "sinks", "falls", "drops", "lawsuit",
+             "probe", "investigation", "subpoena", "charges", "offering", "dilution", "bankruptcy", "delist",
+             "recall", "layoffs", "short seller", "warning", "halted", "insider sold", "price target cut",
+             "cuts price target", "sell-off", "selloff"]
+_GOOD = [re.compile(r"\b" + re.escape(w) + r"\b", re.I) for w in GOOD_WORDS]
+_BAD = [re.compile(r"\b" + re.escape(w) + r"\b", re.I) for w in BAD_WORDS]
+
+
+# ----------------------------------------------------------------------------
+# Watchlists
+# ----------------------------------------------------------------------------
+TICKER_RE = re.compile(r"^[A-Z0-9][A-Z0-9.\-=^]{0,14}$")
+
+
+def norm_ticker(t: str) -> str:
+    t = t.strip().strip("\"'").upper()
+    if ":" in t:  # NASDAQ:AAPL, BINANCE:BTCUSDT
+        t = t.split(":", 1)[1]
+    m = re.fullmatch(r"([A-Z]{2,6})(USDT|USD)", t)
+    if m and m.group(1) in CRYPTO:
+        return m.group(1) + "-USD"
+    if re.fullmatch(r"[A-Z]+\.[A-Z]", t):  # BRK.B -> BRK-B
+        return t.replace(".", "-")
+    return t
+
+
+def parse_tickers(text: str) -> list[str]:
+    out = []
+    for tok in re.split(r"[\s,;|]+", text):
+        tok = norm_ticker(tok)
+        if tok and TICKER_RE.match(tok) and not tok.isdigit():
+            out.append(tok)
+    return list(dict.fromkeys(out))
+
+
+def parse_lists(text: str, default_name: str = "Watchlist") -> dict[str, list[str]]:
+    """'Name: A, B, C' per line, or bare tickers (which go into default_name). '#' starts a comment."""
+    lists: dict[str, list[str]] = {}
+    for line in text.splitlines():
+        line = line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        m = re.match(r"^([^:]{1,60}):(?:\s+(.*))?$", line)  # "Name: A, B" (a space after the colon)
+        if m:  # "NASDAQ:AAPL" has no space after the colon, so it stays a ticker
+            name, rest = m.group(1).strip(), m.group(2) or ""
+        else:
+            name, rest = default_name, line
+        lists.setdefault(name, [])
+        for t in parse_tickers(rest):
+            if t not in lists[name]:
+                lists[name].append(t)
+    return {k: v for k, v in lists.items() if v}
+
+
+def lists_to_text(lists: dict[str, list[str]]) -> str:
+    return "\n".join(f"{name}: {', '.join(ts)}" for name, ts in lists.items())
+
+
+# ----------------------------------------------------------------------------
+# Yahoo Finance (public, no key)
+# ----------------------------------------------------------------------------
+class Yahoo:
+    def __init__(self):
+        self.s = requests.Session()
+        self.s.headers["User-Agent"] = UA
+        self._crumb: str | None = None
+        self._lock = threading.Lock()
+
+    def get(self, url: str, **params) -> dict:
+        for attempt in range(3):
+            try:
+                r = self.s.get(url, params=params, timeout=20)
+                if r.status_code == 429 and attempt < 2:
+                    time.sleep(2 * (attempt + 1))
+                    continue
+                r.raise_for_status()
+                return r.json()
+            except (requests.RequestException, ValueError):
+                if attempt == 2:
+                    raise
+                time.sleep(1 + attempt)
+        raise RuntimeError("unreachable")
+
+    def crumb(self) -> str:
+        with self._lock:
+            if self._crumb is None:
+                try:
+                    self.s.get("https://fc.yahoo.com", timeout=10)  # sets the cookie, even on a 404
+                except requests.RequestException:
+                    pass
+                r = self.s.get(f"{YF1}/v1/test/getcrumb", timeout=10)
+                self._crumb = r.text.strip() if r.ok and len(r.text) < 40 else ""
+            return self._crumb
+
+    def history(self, sym: str) -> tuple[list[dict], dict]:
+        j = self.get(f"{YF1}/v8/finance/chart/{sym}", range="2y", interval="1d")
+        res = j["chart"]["result"][0]
+        q = res["indicators"]["quote"][0]
+        meta = res.get("meta", {})
+        bars = []
+        for i, ts in enumerate(res.get("timestamp") or []):
+            bars.append(dict(t=datetime.fromtimestamp(ts, timezone.utc).date(), o=q["open"][i], h=q["high"][i],
+                             l=q["low"][i], c=q["close"][i], v=q["volume"][i]))
+        # Yahoo sometimes leaves the latest daily bar empty; fill it from the live quote.
+        if bars and bars[-1]["c"] is None and meta.get("regularMarketPrice"):
+            b = bars[-1]
+            b["c"] = meta["regularMarketPrice"]
+            b["h"] = meta.get("regularMarketDayHigh") or b["c"]
+            b["l"] = meta.get("regularMarketDayLow") or b["c"]
+            b["v"] = meta.get("regularMarketVolume")
+        clean, seen = [], set()
+        for b in bars:
+            if b["c"] is None or b["t"] in seen:
+                continue
+            seen.add(b["t"])
+            b["l"] = b["l"] if b["l"] is not None else b["c"]
+            clean.append(b)
+        return clean, meta
+
+    def events(self, sym: str) -> dict:
+        crumb = self.crumb()
+        if not crumb:
+            return {}
+        try:
+            j = self.get(f"{YF2}/v10/finance/quoteSummary/{sym}", modules="calendarEvents,financialData", crumb=crumb)
+            r = j["quoteSummary"]["result"][0]
+        except Exception:
+            return {}
+        ce, fd = r.get("calendarEvents") or {}, r.get("financialData") or {}
+        earn = ce.get("earnings") or {}
+        out = {}
+        if earn.get("earningsDate"):
+            out["earnings"] = earn["earningsDate"][0].get("fmt")
+            out["earnings_estimated"] = bool(earn.get("isEarningsDateEstimate"))
+        tgt = (fd.get("targetMeanPrice") or {}).get("raw")
+        px = (fd.get("currentPrice") or {}).get("raw")
+        if tgt and px:
+            out["target_upside"] = round((tgt / px - 1) * 100, 1)
+            out["analysts"] = (fd.get("numberOfAnalystOpinions") or {}).get("raw")
+            out["rating"] = fd.get("recommendationKey")
+        return out
+
+    def news(self, sym: str, days: int = 4, n: int = 6) -> list[dict]:
+        try:
+            j = self.get(f"{YF1}/v1/finance/search", q=sym, newsCount=n, quotesCount=0)
+        except Exception:
+            return []
+        cut = time.time() - days * 86400
+        out = []
+        for a in j.get("news", []):
+            if a.get("providerPublishTime", 0) < cut:
+                continue
+            out.append(dict(title=a.get("title", ""), source=a.get("publisher", ""), link=a.get("link", ""),
+                            published=datetime.fromtimestamp(a["providerPublishTime"], timezone.utc).isoformat(),
+                            tone=tone(a.get("title", ""))))
+        return out
+
+
+def tone(title: str) -> str:
+    g = sum(1 for p in _GOOD if p.search(title))
+    b = sum(1 for p in _BAD if p.search(title))
+    return "good" if g > b else "bad" if b > g else ""
+
+
+# ----------------------------------------------------------------------------
+# Indicators (plain Python, same maths as pandas ewm(adjust=False))
+# ----------------------------------------------------------------------------
+def ema(vals: list[float], n: int) -> list[float]:
+    k, out, e = 2 / (n + 1), [], None
+    for v in vals:
+        e = v if e is None else v * k + e * (1 - k)
+        out.append(e)
+    return out
+
+
+def rsi(closes: list[float], n: int = 14) -> float:
+    a, up, dn = 1 / n, None, None
+    for i in range(1, len(closes)):
+        d = closes[i] - closes[i - 1]
+        u, w = max(d, 0.0), max(-d, 0.0)
+        up = u if up is None else u * a + up * (1 - a)
+        dn = w if dn is None else w * a + dn * (1 - a)
+    if not dn:
+        return 100.0
+    return 100 - 100 / (1 + up / dn)
+
+
+def crossed(a: list[float], b: list[float], k: int) -> int:
+    """+1 if a crossed above b within the last k bars, -1 if below (the latest cross wins), else 0."""
+    sign = [1 if x > y else -1 if x < y else 0 for x, y in zip(a[-(k + 1):], b[-(k + 1):])]
+    last = 0
+    for i in range(1, len(sign)):
+        if sign[i] != sign[i - 1]:
+            last = 1 if sign[i] > sign[i - 1] else -1
+    return last
+
+
+def analyse(bars: list[dict]) -> dict:
+    c = [b["c"] for b in bars]
+    lo = [b["l"] for b in bars]
+    vol = [b["v"] or 0 for b in bars]
+    e9, e21, e50, e200 = ema(c, 9), ema(c, 21), ema(c, 50), ema(c, 200)
+    last = c[-1]
+    long_ok = len(c) >= 220
+    up = long_ok and last > e200[-1] and e50[-1] > e200[-1]
+    down = long_ok and last < e200[-1] and e50[-1] < e200[-1]
+    trend = "Up" if up else "Down" if down else ("Mixed" if long_ok else "Short history")
+    x921, x50 = crossed(e9, e21, 3), crossed(c, e50, 3)
+    x50_200 = crossed(e50, e200, 5) if long_ok else 0
+    vs50 = (last / e50[-1] - 1) * 100
+    r = rsi(c)
+    avg_v = sum(vol[-21:-1]) / 20 if len(vol) > 21 else 0
+    vr = vol[-1] / avg_v if avg_v else None
+    touch21 = up and any(lo[i] <= e21[i] * 1.005 for i in (-1, -2)) and last > e21[-1]
+    touch50 = up and any(lo[i] <= e50[i] * 1.005 for i in (-1, -2)) and last > e50[-1]
+
+    sig, score = [], 0
+    if x921 == 1 and last > e200[-1]:
+        sig.append("Buy trigger: 9 EMA crossed above 21 EMA, above the 200 EMA"); score += 3
+    if x921 == 1 and last <= e200[-1]:
+        sig.append("Early bounce: 9 EMA crossed above 21 EMA, still below the 200 EMA"); score += 1
+    if touch21 or touch50:
+        sig.append(f"Pullback held the {'21' if touch21 else '50'} EMA in an uptrend"); score += 1
+    if x50_200 == 1:
+        sig.append("Golden cross: 50 EMA crossed above the 200 EMA"); score += 2
+    if x50 == 1:
+        sig.append("Reclaimed the 50 EMA" + ("" if last > e200[-1] else ", still below the 200 EMA")); score += 1
+    if x921 == -1:
+        sig.append("Trim warning: 9 EMA crossed below 21 EMA"); score -= 2
+    if x50 == -1 and trend != "Down":
+        sig.append("Sell warning: closed below the 50 EMA"); score -= 3
+    if x50_200 == -1:
+        sig.append("Death cross: 50 EMA crossed below the 200 EMA"); score -= 3
+    extended = vs50 > 20 or r > 75
+    if extended:
+        sig.append(f"Extended: {vs50:.0f}% above the 50 EMA, RSI {r:.0f}. Use a smaller size")
+    if vr and vr >= 2 and sig:
+        sig[-1] += f" (volume {vr:.1f}x average)"
+    levels = {"9": e9[-1], "21": e21[-1], "50": e50[-1]}
+    if long_ok:
+        levels["200"] = e200[-1]
+    stack = " > ".join(k for k, _ in sorted(levels.items(), key=lambda kv: -kv[1]))
+    # The line that cancels the call: the 21 EMA for buy-side calls, the level to reclaim for sell-side ones.
+    line = e21[-1] if score >= 0 else (e21[-1] if last < e21[-1] else e50[-1])
+    return dict(price=last, change=(last / c[-2] - 1) * 100 if len(c) > 1 else 0.0,
+                change20=(last / c[-21] - 1) * 100 if len(c) > 21 else None,
+                trend=trend, ema9=e9[-1], ema21=e21[-1], ema50=e50[-1], ema200=e200[-1] if long_ok else None,
+                vs50=vs50, rsi=r, volume_ratio=vr, signals=sig, score=score, extended=extended, stack=stack,
+                line=line, asof=bars[-1]["t"].isoformat())
+
+
+def bucket(row: dict, today: date) -> str:
+    days = None
+    if row.get("earnings"):
+        try:
+            days = (date.fromisoformat(row["earnings"]) - today).days
+        except ValueError:
+            pass
+    row["earnings_in"] = days
+    s = row["score"]
+    if days is not None and 0 <= days <= 3 and s > 0:
+        return BUCKETS[2]
+    if s >= 3 and row["trend"] == "Up":
+        return BUCKETS[0]
+    if s <= -2:
+        return BUCKETS[1]
+    if s > 0 or row["extended"] or (row["trend"] == "Up" and abs(row["vs50"]) <= 3) or (days is not None and 0 <= days <= 14):
+        return BUCKETS[3]
+    return BUCKETS[4]
+
+
+def call(row: dict) -> str:
+    """A plain one-word call per bucket, with the news tone nudging Watch names."""
+    b = row["bucket"]
+    bad = sum(1 for n in row.get("news", []) if n["tone"] == "bad")
+    good = sum(1 for n in row.get("news", []) if n["tone"] == "good")
+    if b == BUCKETS[0]:
+        return "Avoid for now" if bad > good + 1 else "Buy-watch"
+    if b == BUCKETS[1]:
+        return "Trim-watch"
+    if b == BUCKETS[2]:
+        return "Wait"
+    if b == BUCKETS[3]:
+        if row["extended"]:
+            return "Hold, don't chase"
+        return "Hold" if row["trend"] != "Down" or row["score"] > 0 else "Wait"
+    return ""
+
+
+# ----------------------------------------------------------------------------
+# Scan
+# ----------------------------------------------------------------------------
+def scan(lists: dict[str, list[str]], workers: int = 8, with_news: bool = True, progress=None) -> dict:
+    tick2lists: dict[str, list[str]] = {}
+    for name, ts in lists.items():
+        for t in ts:
+            tick2lists.setdefault(t, []).append(name)
+    yh = Yahoo()
+    yh.crumb()
+    today = datetime.now(timezone.utc).date()
+    done = [0]
+
+    def one(sym: str):
+        try:
+            bars, meta = yh.history(sym)
+            if len(bars) < 30:
+                raise ValueError("too little price history")
+            row = dict(ticker=sym, lists=tick2lists[sym], name=meta.get("longName") or meta.get("shortName") or sym,
+                       type=meta.get("instrumentType", ""), currency=meta.get("currency", "USD"), **analyse(bars))
+            if row["type"] in ("EQUITY", "ETF"):
+                row.update(yh.events(sym))
+            row["bucket"] = bucket(row, today)
+            return row, None
+        except Exception as exc:
+            return None, f"{sym}: {type(exc).__name__}"
+        finally:
+            done[0] += 1
+            if progress:
+                progress(done[0], len(tick2lists))
+
+    rows, failed = [], []
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        for row, err in pool.map(one, list(tick2lists)):
+            (rows.append(row) if row else failed.append(err))
+    rows.sort(key=lambda r: (BUCKETS.index(r["bucket"]), -abs(r["score"]), r["ticker"]))
+    if with_news:
+        flagged = [r for r in rows if r["bucket"] != BUCKETS[4]]
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            for r, n in zip(flagged, pool.map(lambda r: yh.news(r["ticker"]), flagged)):
+                r["news"] = n
+    for r in rows:
+        r["call"] = call(r)
+    counts = {b: sum(1 for r in rows if r["bucket"] == b) for b in BUCKETS}
+    return dict(ran_at=datetime.now(timezone.utc).isoformat(), tickers=len(tick2lists), counts=counts,
+                rows=rows, failed=failed, lists=list(lists))
+
+
+# ----------------------------------------------------------------------------
+# Text report and Telegram
+# ----------------------------------------------------------------------------
+def fmt_price(v: float) -> str:
+    return f"{v:,.2f}" if v >= 1 else f"{v:.4f}"
+
+
+def row_line(r: dict) -> str:
+    bits = [f"{r['ticker']} {fmt_price(r['price'])} ({r['change']:+.1f}%)", r["call"] or r["bucket"]]
+    if r["signals"]:
+        bits.append(r["signals"][0])
+    bits.append(f"line {fmt_price(r['line'])}")
+    if r.get("earnings_in") is not None and 0 <= r["earnings_in"] <= 14:
+        bits.append(f"earnings in {r['earnings_in']}d")
+    tones = [n["tone"] for n in r.get("news", []) if n["tone"]]
+    if tones:
+        bits.append(f"news {tones.count('good')} good / {tones.count('bad')} bad")
+    return " · ".join(bits)
+
+
+def text_report(res: dict, top: int = 10) -> str:
+    c = res["counts"]
+    lines = [f"Watchlist signals ({res['tickers']} tickers)",
+             f"{c[BUCKETS[0]]} entry · {c[BUCKETS[1]]} exit/trim · {c[BUCKETS[2]]} wait for earnings · {c[BUCKETS[3]]} watch"]
+    for b in BUCKETS[:3]:
+        grp = [r for r in res["rows"] if r["bucket"] == b][:top]
+        if grp:
+            lines.append("")
+            lines.append(b.split(":")[0].upper())
+            lines += [f"- {row_line(r)}" for r in grp]
+    lines.append("")
+    lines.append("Signals only, never trades. EMA signals have a small edge at best: check the news first.")
+    return "\n".join(lines)
+
+
+def send_telegram(token: str, chat_ids: str, text: str) -> None:
+    chunks, cur = [], ""
+    for line in text.splitlines(keepends=True):
+        if len(cur) + len(line) > 3900:
+            chunks.append(cur)
+            cur = ""
+        cur += line
+    if cur:
+        chunks.append(cur)
+    for chat in [c.strip() for c in str(chat_ids).split(",") if c.strip()]:
+        for ch in chunks:
+            r = requests.post(f"https://api.telegram.org/bot{token}/sendMessage",
+                              json={"chat_id": chat, "text": ch, "disable_web_page_preview": True}, timeout=20)
+            if not r.ok:
+                raise RuntimeError(f"Telegram said {r.status_code}: {r.text[:200]}")
+
+
+# ----------------------------------------------------------------------------
+# Saved watchlists and results (used by the desktop app)
+# ----------------------------------------------------------------------------
+class SignalStore:
+    """Your watchlists and the last scan, kept next to state.json. Never part of the repository."""
+
+    def __init__(self, folder: Path):
+        self.lists_path = folder / "watchlists.json"
+        self.result_path = folder / "signals.json"
+        self.lock = threading.Lock()
+        self.busy = False
+        self.progress = (0, 0)
+        self.error = ""
+        self.lists: dict[str, list[str]] = {}
+        self.result: dict | None = None
+        for path, attr in ((self.lists_path, "lists"), (self.result_path, "result")):
+            if path.exists():
+                try:
+                    setattr(self, attr, json.loads(path.read_text(encoding="utf-8")))
+                except (OSError, ValueError):
+                    pass
+
+    def save_lists(self, lists: dict[str, list[str]]) -> None:
+        clean = {str(k)[:60]: parse_tickers(" ".join(v)) for k, v in lists.items()}
+        self.lists = {k: v for k, v in clean.items() if v}
+        self.lists_path.write_text(json.dumps(self.lists, indent=1), encoding="utf-8")
+
+    def run(self, with_news: bool = True, after=None) -> bool:
+        with self.lock:
+            if self.busy or not self.lists:
+                return False
+            self.busy, self.error, self.progress = True, "", (0, len({t for v in self.lists.values() for t in v}))
+
+        def go():
+            try:
+                res = scan(self.lists, with_news=with_news, progress=lambda d, t: setattr(self, "progress", (d, t)))
+                self.result = res
+                tmp = self.result_path.with_suffix(".tmp")
+                tmp.write_text(json.dumps(res, default=str), encoding="utf-8")
+                tmp.replace(self.result_path)
+                if after:
+                    after(res)
+            except Exception as exc:
+                self.error = f"{type(exc).__name__}: {exc}"
+            finally:
+                self.busy = False
+
+        threading.Thread(target=go, daemon=True).start()
+        return True
+
+    def due(self, at: str = "", now: datetime | None = None) -> bool:
+        """Is a scan due? With `at` ("HH:MM", your PC's time): on weekdays once that time has passed and
+        today's scan hasn't run. Without it: once after every US market close (4:15 PM New York time)."""
+        if not self.lists or self.busy:
+            return False
+        now = now or datetime.now().astimezone()
+        if at:
+            if now.weekday() >= 5:
+                return False
+            try:
+                hh, mm = (int(x) for x in at.split(":"))
+            except ValueError:
+                return False
+            slot = now.replace(hour=hh, minute=mm, second=0, microsecond=0)
+            if now < slot:
+                return False
+        else:
+            slot = last_us_close(now)
+        if not self.result:
+            return True
+        return datetime.fromisoformat(self.result["ran_at"]) < slot
+
+
+def last_us_close(now: datetime) -> datetime:
+    """The most recent weekday 4:15 PM in New York (holidays are not skipped: a rescan is harmless)."""
+    try:
+        from zoneinfo import ZoneInfo
+        ny = now.astimezone(ZoneInfo("America/New_York"))
+    except Exception:  # no time zone data: approximate with UTC-5
+        ny = now.astimezone(timezone(timedelta(hours=-5)))
+    slot = ny.replace(hour=16, minute=15, second=0, microsecond=0)
+    if ny < slot:
+        slot -= timedelta(days=1)
+    while slot.weekday() >= 5:
+        slot -= timedelta(days=1)
+    return slot
+
+
+# ----------------------------------------------------------------------------
+# Command line
+# ----------------------------------------------------------------------------
+def _app_folder() -> Path:
+    if os.environ.get("APPDATA"):
+        return Path(os.environ["APPDATA"]) / "DailyBrief"
+    return Path.home() / ".daily-brief"
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="Watchlist EMA, news and earnings signals (signals only, no trades)")
+    ap.add_argument("--lists", nargs="*", help="list files ('Name: A, B' per line, or tickers); default: the app's saved watchlists")
+    ap.add_argument("--top", type=int, default=10, help="names per bucket in the report")
+    ap.add_argument("--no-news", action="store_true")
+    ap.add_argument("--json", help="also write the full result to this file")
+    ap.add_argument("--telegram", action="store_true",
+                    help="send the report with TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID (or the app's saved settings)")
+    a = ap.parse_args(argv)
+
+    folder = _app_folder()
+    if a.lists:
+        lists: dict[str, list[str]] = {}
+        for f in a.lists:
+            p = Path(f)
+            for k, v in parse_lists(p.read_text(encoding="utf-8"), default_name=p.stem).items():
+                lists.setdefault(k, []).extend(t for t in v if t not in lists.get(k, []))
+    else:
+        lists = SignalStore(folder).lists
+    if not lists:
+        print("No watchlists. Pass --lists FILE, or add them in the Daily Brief app's Signals tab.", file=sys.stderr)
+        return 2
+    t0 = time.time()
+    res = scan(lists, with_news=not a.no_news)
+    report = text_report(res, a.top)
+    print(report)
+    print(f"\n({res['tickers']} tickers in {time.time() - t0:.0f}s; failed: {', '.join(res['failed']) or 'none'})")
+    if a.json:
+        Path(a.json).write_text(json.dumps(res, default=str, indent=1), encoding="utf-8")
+    if a.telegram:
+        token, chat = os.environ.get("TELEGRAM_BOT_TOKEN", ""), os.environ.get("TELEGRAM_CHAT_ID", "")
+        if not (token and chat):
+            try:
+                st = json.loads((folder / "state.json").read_text(encoding="utf-8")).get("settings", {})
+                token, chat = token or st.get("signals_telegram_token", ""), chat or st.get("signals_telegram_chat", "")
+            except (OSError, ValueError):
+                pass
+        if not (token and chat):
+            print("Telegram: set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID, or save them in the app.", file=sys.stderr)
+            return 3
+        send_telegram(token, chat, report)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

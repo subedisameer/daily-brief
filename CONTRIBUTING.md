@@ -39,6 +39,7 @@ py -m venv .venv
 |---|---|
 | `app.py`, `app_ui.html`, `widget.html` | Desktop app, local server and desktop widget |
 | `daily_brief.py` | Feed fetching, story matching and the PDF briefs |
+| `signals.py` | Watchlist signals: EMA signals, earnings dates and headlines from Yahoo Finance |
 | `telegram_commands.py` | Builds and sends the Telegram replies |
 | `worker/` | Cloudflare Worker that receives Telegram commands |
 | `packaging/` | PyInstaller + Inno Setup build for the Windows installers |

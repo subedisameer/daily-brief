@@ -13,6 +13,8 @@ ranked so that the stories that matter to you come first:
   * A strip of market prices (S&P 500, Nifty, gold, oil, 10-year yield, bitcoin...).
   * Optional: a 5-bullet summary written by a free AI model running on your own PC
     (Ollama). It is clearly labelled and every bullet links to its sources.
+  * Signals: EMA trend and timing signals, headlines and earnings dates for your own
+    watchlists (signals.py). Scans itself after every US close; can also send to Telegram.
 
 Run:  python app.py            (opens the window)
       python app.py --widget    (opens the small desktop widget instead)
@@ -44,6 +46,7 @@ import requests
 HERE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 sys.path.insert(0, str(HERE))
 from daily_brief import Item, cluster_items, fetch_feed, same_story, tokens  # noqa: E402
+import signals  # noqa: E402
 
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) daily-brief-app/2.0"
 OLLAMA = "http://127.0.0.1:11434"
@@ -115,7 +118,8 @@ class Store:
                     s["saved"].pop(i, None)
             elif action == "settings":
                 new = body.get("settings") or {}
-                allowed = {"interests", "muted", "refresh_minutes", "hours", "ai_model", "markets"}
+                allowed = {"interests", "muted", "refresh_minutes", "hours", "ai_model", "markets", "signals_time",
+                           "signals_telegram_token", "signals_telegram_chat", "signals_telegram_on"}
                 s["settings"].update({k: v for k, v in new.items() if k in allowed})
             elif action == "reset_settings":
                 s["settings"] = {}
@@ -427,7 +431,27 @@ def ai_summary(stories: list[dict], model: str) -> str:
 heartbeat = [time.time()]  # last time the window checked in
 
 
-def make_handler(brief: Brief, store: Store, port: int, on_quit, on_show=None):
+def signals_status(sig: "signals.SignalStore", store: Store) -> dict:
+    s = store.settings()
+    return {"busy": sig.busy, "progress": list(sig.progress), "error": sig.error, "lists": sig.lists,
+            "lists_text": signals.lists_to_text(sig.lists), "result": sig.result,
+            "time": s.get("signals_time", ""), "telegram_on": bool(s.get("signals_telegram_on")),
+            "telegram_chat": s.get("signals_telegram_chat", ""), "has_token": bool(s.get("signals_telegram_token"))}
+
+
+def signals_after_scan(store: Store):
+    """Runs after each scan: sends the short report to Telegram when that is switched on."""
+    def after(res: dict) -> None:
+        s = store.settings()
+        if s.get("signals_telegram_on") and s.get("signals_telegram_token") and s.get("signals_telegram_chat"):
+            try:
+                signals.send_telegram(s["signals_telegram_token"], s["signals_telegram_chat"], signals.text_report(res))
+            except Exception as exc:
+                print(f"Telegram send failed: {exc}")
+    return after
+
+
+def make_handler(brief: Brief, store: Store, port: int, on_quit, on_show=None, sig: "signals.SignalStore | None" = None):
     ui = HERE / "app_ui.html"
     widget = HERE / "widget.html"
     allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
@@ -479,6 +503,8 @@ def make_handler(brief: Brief, store: Store, port: int, on_quit, on_show=None):
                 self._send(200, fetch_markets(store.settings().get("markets", [])))
             elif url.path == "/api/settings":
                 self._send(200, store.settings())
+            elif url.path == "/api/signals" and sig is not None:
+                self._send(200, signals_status(sig, store))
             elif url.path == "/api/ai/status":
                 models = ollama_models()
                 self._send(200, {"available": bool(models), "models": models,
@@ -515,6 +541,27 @@ def make_handler(brief: Brief, store: Store, port: int, on_quit, on_show=None):
                         return self._send(400, {"error": "Ollama is not running or has no model installed."})
                     stories = body.get("stories") or []
                     self._send(200, {"model": model, "text": ai_summary(stories[:15], model)})
+                elif path == "/api/signals/lists" and sig is not None:
+                    text = str(body.get("text", ""))
+                    if len(text) > 200_000:
+                        raise ValueError("That list is too long.")
+                    sig.save_lists(signals.parse_lists(text))
+                    self._send(200, signals_status(sig, store))
+                elif path == "/api/signals/scan" and sig is not None:
+                    if not sig.lists:
+                        raise ValueError("Add a watchlist first.")
+                    sig.run(after=signals_after_scan(store))
+                    self._send(200, signals_status(sig, store))
+                elif path == "/api/signals/telegram-test":
+                    s = store.settings()
+                    if not (s.get("signals_telegram_token") and s.get("signals_telegram_chat")):
+                        raise ValueError("Save a bot token and chat id first.")
+                    text = signals.text_report(sig.result) if sig and sig.result else "Daily Brief signals: Telegram works."
+                    try:
+                        signals.send_telegram(s["signals_telegram_token"], s["signals_telegram_chat"], text)
+                    except RuntimeError as exc:
+                        raise ValueError(str(exc))
+                    self._send(200, {"ok": True})
                 elif path == "/api/show":
                     if on_show:
                         on_show(str(body.get("view") or "app"))
@@ -618,7 +665,8 @@ def main(argv: list[str] | None = None) -> int:
     def show(view: str) -> None:
         open_window(base + "widget" if view == "widget" else base, folder, widget=view == "widget")
 
-    server.RequestHandlerClass = make_handler(brief, store, port, quit_app, show)
+    sig = signals.SignalStore(folder)
+    server.RequestHandlerClass = make_handler(brief, store, port, quit_app, show, sig)
 
     # Fetch now if the cache is missing or old, then again every refresh_minutes.
     def scheduler():
@@ -628,6 +676,8 @@ def main(argv: list[str] | None = None) -> int:
             stale = brief.raw is None or (datetime.now(timezone.utc) - brief.raw["fetched"]) > timedelta(minutes=int(s.get("refresh_minutes", 60)))
             if stale or brief.raw.get("hours") != hours:
                 brief.refresh(hours, wait=True)
+            if sig.due(str(s.get("signals_time") or "")):
+                sig.run(after=signals_after_scan(store))
             stop.wait(60)
 
     threading.Thread(target=scheduler, daemon=True).start()

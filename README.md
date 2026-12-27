@@ -40,6 +40,7 @@ There is no AI rewriting the news. Every headline and excerpt is the publisher's
 |---|---|
 | **Desktop app** | A clean reading window: *Top today*, then Technology, Business & Startups, and Economy & World. Read stories fade, you can save or hide stories, and a market strip shows the S&P 500, Nasdaq, Nifty 50, US 10-year yield, dollar, gold, oil and bitcoin. |
 | **Desktop widget** | A small window in the corner of your screen with the top headlines and live prices. It can start when you sign in to Windows. |
+| **Watchlist signals** | Paste or import your watchlists and get EMA trend and timing signals, the latest headlines and upcoming earnings for every ticker, sorted into *entry*, *exit or trim*, *wait for earnings* and *watch*. It scans itself after every US market close and can send the result to your own Telegram bot. Free: no account, API key or AI. |
 | **Telegram bot** | Send `/brief` to the bot in a private chat or a group and get the headlines with links about a minute later. |
 | **PDF briefs** *(optional)* | Three printable PDFs (Technology; Business, Finance & Startups; Economy & World), built by GitHub Actions on demand. |
 
@@ -64,6 +65,42 @@ There is no AI rewriting the news. Every headline and excerpt is the publisher's
    topic can't crowd out the rest.
 
 You can change the interest words, their weights and the muted words in **Settings**.
+
+## Watchlist signals
+
+Open **Watchlist signals** in the sidebar, press **Edit watchlists**, and paste one list per line
+(`Growth: NVDA, MSFT, AMZN`) or import `.txt` / `.csv` exports from TradingView or OpenMarket. Your lists
+stay on your PC in `%APPDATA%\DailyBrief\watchlists.json` and are never part of this repository.
+
+<p align="center">
+  <img src="assets/signals.png" width="700" alt="The Watchlist signals view with sample lists">
+</p>
+
+For every ticker the scan reads two years of daily prices from Yahoo Finance and works out:
+
+| | |
+|---|---|
+| **Trend** | *Up* when the price and the 50-day EMA are above the 200-day EMA, *Down* when both are below, otherwise *Mixed*. |
+| **Signals** (last 3 to 5 sessions) | 9 EMA crossing the 21 EMA, the price reclaiming or losing the 50 EMA, golden and death crosses, pullbacks that held the 21 or 50 EMA, and *extended* warnings (more than 20% above the 50 EMA, or RSI above 75). |
+| **Call** | *Buy-watch*, *Hold*, *Hold, don't chase*, *Trim-watch*, *Wait* or *Avoid for now*, with the EMA level that would cancel it. |
+| **Catalysts** | The next earnings date (names reporting within 3 days move to *Wait for earnings*), the average analyst target, and the latest headlines with a simple good / bad keyword tone. |
+
+**How much to trust it.** Over 10 years on 55 large and mid caps, a 9 EMA crossing above the 21 EMA did about
+1 point better than buying on a random day over the next 20 trading days; a close below the 50 EMA predicted almost
+nothing. The signals are a shortlist of what to look at, not buy and sell orders, and the app never places trades.
+
+**Automation.** While the app or the desktop widget is open, the scan runs once after every US close (or every weekday
+at a time you choose), about a minute for 400 tickers. To get it on your phone, create a bot with **@BotFather**, then
+enter its token and your chat id in the same window and tick *Also send each scan to Telegram*. The token is stored only
+on your PC.
+
+**Without the app.** `signals.py` also runs on its own, for example from Windows Task Scheduler:
+
+```powershell
+.venv\Scripts\python signals.py --lists my_watchlists.txt               # print the report
+.venv\Scripts\python signals.py --lists my_watchlists.txt --telegram    # and send it (TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID)
+.venv\Scripts\python signals.py                                         # use the lists saved in the app
+```
 
 ## Sources
 
@@ -193,6 +230,7 @@ A bot can only have one receiver, so other tools that poll the same bot stop rec
 * Headlines are only as good as the feeds. Some sites block automated readers, and the Sources tab shows which ones failed.
 * Merging "the same story" is deliberately cautious, so related stories sometimes stay separate.
 * Market prices come from Yahoo Finance's public data and can be delayed.
+* Watchlist signals depend on the same free Yahoo data, which has no guarantee: if Yahoo changes it, scans can fail until the code is updated.
 * The installer isn't code-signed yet, which is why Windows asks before running it.
 
 ## Contributing
