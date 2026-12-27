@@ -102,6 +102,28 @@
   .more-item .src { color: var(--faint); font-size: 12.5px; white-space: nowrap; }
   .health li { font-size: 13px; color: var(--muted); }
 
+  /* Signals */
+  .sig-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .sig-head .controls { gap: 6px; }
+  .sig-counts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .sig-counts span { font-size: 12.5px; padding: 2px 10px; border-radius: 10px; background: var(--chip); color: var(--muted); }
+  .chip.call-buy { background: #e3f4ea; color: var(--up); font-weight: 600; }
+  .chip.call-trim { background: #fbe7e6; color: var(--down); font-weight: 600; }
+  .chip.call-hold { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  @media (prefers-color-scheme: dark) { .chip.call-buy { background: #173325; } .chip.call-trim { background: #3a1f1d; } }
+  .chip.good { color: var(--up); } .chip.bad { color: var(--down); }
+  .tick { font-size: 17px; font-weight: 700; }
+  .tick .nm { font-weight: 400; color: var(--muted); font-size: 14px; margin-left: 6px; }
+  .tick .px { float: right; font-variant-numeric: tabular-nums; font-weight: 600; font-size: 15px; }
+  .sig-lines { margin: 4px 0 0; padding-left: 18px; color: var(--ink); font-size: 14px; }
+  .sig-meta { color: var(--muted); font-size: 13px; margin-top: 4px; }
+  .sig-news { margin: 6px 0 0; padding: 0; list-style: none; font-size: 13px; }
+  .sig-news li { margin: 3px 0; display: flex; gap: 6px; align-items: baseline; }
+  .sig-news a { color: var(--ink); text-decoration: none; }
+  .sig-news a:hover { color: var(--accent); text-decoration: underline; }
+  .progress { height: 6px; background: var(--chip); border-radius: 3px; overflow: hidden; margin-top: 8px; }
+  .progress div { height: 100%; background: var(--accent); }
+
   /* Settings */
   dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--ink); width: min(760px, 92vw); padding: 0; }
   dialog::backdrop { background: rgba(10, 14, 20, .45); }
@@ -157,6 +179,31 @@
   </form>
 </dialog>
 
+<dialog id="sig-dlg">
+  <form method="dialog" class="dlg" id="sig-form">
+    <h3>Watchlists and automation</h3>
+    <div class="hint">Your watchlists stay on this PC (in %APPDATA%\DailyBrief). Prices, earnings dates and headlines come from Yahoo Finance's free public data: no account, key or AI needed. Signals only, nothing is traded.</div>
+    <label>Watchlists <span class="hint">One list per line: <code>List name: AAPL, MSFT, NVDA</code>. <code>NASDAQ:AAPL</code>, <code>BRK.B</code> and <code>BTCUSDT</code> are understood.</span></label>
+    <textarea id="sig-lists" spellcheck="false" style="min-height:200px" placeholder="Growth: NVDA, MSFT, AMZN&#10;Quality: VOO, MA, KO"></textarea>
+    <div style="margin-top:6px"><label class="toggle" style="display:inline-flex"><input type="file" id="sig-file" accept=".txt,.csv,.json" multiple> Import list files (TradingView or OpenMarket export, .txt or .csv): each file becomes a list named after it</label></div>
+    <div class="grid">
+      <div><label>Scan automatically</label><select id="sig-when"><option value="">After every US close</option><option value="time">Every weekday at…</option></select></div>
+      <div><label>Time <span class="hint">(your PC's clock)</span></label><input type="time" id="sig-time" value="17:40"></div>
+      <div></div>
+    </div>
+    <label><input type="checkbox" id="sig-tg-on"> Also send each scan to Telegram <span class="hint">Use your own bot from @BotFather (free). The token is kept only on this PC.</span></label>
+    <div class="grid">
+      <div><label>Bot token</label><input type="password" id="sig-tg-token" placeholder="123456:ABC…" style="width:100%"></div>
+      <div><label>Chat id</label><input id="sig-tg-chat" placeholder="your chat id" style="width:100%"></div>
+      <div><label>&nbsp;</label><button class="btn" type="button" id="sig-tg-test">Send a test</button></div>
+    </div>
+    <div class="err" id="sig-err"></div>
+    <div class="foot"><span></span>
+      <span><button class="btn" value="cancel">Cancel</button> <button class="btn primary" value="save">Save and scan</button></span>
+    </div>
+  </form>
+</dialog>
+
 <script>
 "use strict";
 const $ = (s) => document.querySelector(s);
@@ -165,6 +212,7 @@ const safeUrl = (u) => /^https?:\/\//i.test(u || "") ? u : "#";
 
 let data = null, view = localStorage.getItem("view") || "top", ai = { available: false, models: [] };
 let readSet = new Set(), savedMap = new Map(), aiText = null, aiStories = [], aiBusy = false;
+let sig = null, sigList = localStorage.getItem("sigList") || "", sigAll = false;
 $("#hide-read").checked = localStorage.getItem("hideRead") === "1";
 
 async function api(path, body) {
@@ -223,7 +271,9 @@ function renderNav() {
     html += `<button class="nav-item ${view === id ? "active" : ""}" data-view="${esc(id)}"><span>${esc(label)}</span><span class="count">${n}</span></button>`;
   }
   html += `<div class="nav-sep"></div>`;
-  const extra = [["saved", "Saved for later", savedMap.size], ["noise", "Filtered out", data?.noise?.length ?? ""],
+  const sc = sig?.result?.counts;
+  const extra = [["signals", "Watchlist signals", sc ? (sc["Act: entry signal"] + sc["Caution: exit/trim signal"]) || "" : ""],
+                 ["saved", "Saved for later", savedMap.size], ["noise", "Filtered out", data?.noise?.length ?? ""],
                  ["health", "Sources", data && !data.empty ? `${data.feeds_ok}/${data.feeds_total}` : ""]];
   for (const [id, label, n] of extra)
     html += `<button class="nav-item ${view === id ? "active" : ""}" data-view="${id}"><span>${label}</span><span class="count">${n}</span></button>`;
@@ -272,7 +322,8 @@ function visible(list) {
 
 function render() {
   renderNav();
-  const titles = { top: "Top today", saved: "Saved for later", noise: "Filtered out", health: "Sources" };
+  const titles = { top: "Top today", saved: "Saved for later", noise: "Filtered out", health: "Sources", signals: "Watchlist signals" };
+  if (view === "signals") { $("#view-title").textContent = titles.signals; renderSignals(); return; }
   if (!data || data.empty) {
     $("#view-title").textContent = "Daily Brief";
     $("#meta-line").textContent = "First run: fetching news from all sources…";
@@ -322,6 +373,121 @@ function render() {
   $("#content").innerHTML = html;
 }
 
+// ---------- watchlist signals
+async function loadSignals() {
+  try { sig = await api("/api/signals"); } catch { return; }
+  if (view === "signals") render(); else renderNav();
+  if (sig.busy) setTimeout(loadSignals, 2000);
+}
+const fmtPx = (v) => v == null ? "" : v >= 1 ? v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : v.toFixed(4);
+function callClass(c) { return /buy/i.test(c) ? "call-buy" : /trim|avoid/i.test(c) ? "call-trim" : "call-hold"; }
+function sigCard(r) {
+  let chips = r.call ? `<span class="chip ${callClass(r.call)}">${esc(r.call)}</span>` : "";
+  chips += `<span class="chip">Trend: ${esc(r.trend)}</span>`;
+  for (const l of r.lists) chips += `<span class="chip sec">${esc(l)}</span>`;
+  if (r.earnings_in != null && r.earnings_in >= 0) chips += `<span class="chip ${r.earnings_in <= 14 ? "multi" : ""}">Earnings ${esc(r.earnings)} (${r.earnings_in}d${r.earnings_estimated ? ", est." : ""})</span>`;
+  if (r.target_upside != null) chips += `<span class="chip" title="Average analyst price target vs today's price (${r.analysts || "?"} analysts)">Analyst target ${r.target_upside > 0 ? "+" : ""}${r.target_upside}%</span>`;
+  const ch = r.change >= 0 ? "up" : "down";
+  const news = (r.news || []).slice(0, 3).map((n) => `<li>${n.tone ? `<span class="chip ${n.tone}">${n.tone}</span>` : ""}<a href="${esc(safeUrl(n.link))}" data-ext="1">${esc(n.title)}</a><span class="src" style="color:var(--faint);white-space:nowrap">${esc(n.source)} · ${ago(n.published)}</span></li>`).join("");
+  return `<article class="card">
+    <div class="chips">${chips}</div>
+    <div class="tick">${esc(r.ticker)}<span class="nm">${esc(r.name)}</span><span class="px">${fmtPx(r.price)} <span class="${ch}">${r.change >= 0 ? "▲" : "▼"} ${Math.abs(r.change).toFixed(2)}%</span></span></div>
+    ${r.signals.length ? `<ul class="sig-lines">${r.signals.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+    <div class="sig-meta">Line that cancels the call: <b>${fmtPx(r.line)}</b> · EMAs ${esc(r.stack)} · ${r.vs50 >= 0 ? "+" : ""}${r.vs50.toFixed(1)}% vs 50 EMA · RSI ${Math.round(r.rsi)}${r.change20 != null ? ` · ${r.change20 >= 0 ? "+" : ""}${r.change20.toFixed(1)}% in 20 days` : ""}</div>
+    ${news ? `<ul class="sig-news">${news}</ul>` : ""}
+  </article>`;
+}
+function renderSignals() {
+  if (!sig) { $("#content").innerHTML = `<div class="banner">Loading signals…</div>`; loadSignals(); return; }
+  const res = sig.result, names = Object.keys(sig.lists);
+  const when = sig.time ? `every weekday at ${esc(sig.time)}` : "after every US market close";
+  $("#meta-line").innerHTML = res ? `Last scan ${ago(res.ran_at)} (${esc(clock(res.ran_at))}) · ${res.tickers} tickers · scans itself ${when}${sig.telegram_on ? " and sends to Telegram" : ""}` : `Scans itself ${when} while the app or widget is open`;
+  let html = `<div class="panel"><div class="sig-head"><div><b>${names.length ? `${names.length} watchlists, ${new Set(Object.values(sig.lists).flat()).size} tickers` : "No watchlists yet"}</b>`;
+  if (res) {
+    const c = res.counts;
+    html += `<div class="sig-counts"><span>${c["Act: entry signal"]} entry</span><span>${c["Caution: exit/trim signal"]} exit or trim</span><span>${c["Wait for earnings"]} wait for earnings</span><span>${c["Watch: setting up or catalyst soon"]} watch</span></div>`;
+  }
+  html += `</div><div class="controls">`;
+  if (names.length) html += `<select class="btn" id="sig-filter"><option value="">All lists</option>${names.map((n) => `<option ${n === sigList ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
+    <label class="toggle"><input type="checkbox" id="sig-all" ${sigAll ? "checked" : ""}> Show no-signal names</label>`;
+  html += `<button class="btn" id="sig-edit">Edit watchlists</button>${names.length ? `<button class="btn primary" id="sig-scan" ${sig.busy ? "disabled" : ""}>${sig.busy ? "Scanning…" : "Scan now"}</button>` : ""}</div></div>`;
+  if (sig.busy) { const [d, t] = sig.progress; html += `<div class="progress"><div style="width:${t ? Math.round(d / t * 100) : 5}%"></div></div><div class="note" style="margin:6px 0 0">Scanning ${d} of ${t}… about a minute for 400 tickers.</div>`; }
+  if (sig.error) html += `<div class="err">Last scan failed: ${esc(sig.error)}</div>`;
+  html += `</div>`;
+  if (!names.length) {
+    html += `<div class="banner">Add your watchlists to get daily EMA signals, headlines and earnings dates for every ticker.<br><br><button class="btn primary" id="sig-edit2">Add watchlists</button></div>`;
+  } else if (!res) {
+    html += `<div class="banner">No scan yet. Press <b>Scan now</b>.</div>`;
+  } else {
+    const q = $("#search").value.trim().toLowerCase();
+    let rows = res.rows.filter((r) => (!sigList || r.lists.includes(sigList)) &&
+      (!q || (r.ticker + " " + r.name + " " + r.signals.join(" ")).toLowerCase().includes(q)));
+    const buckets = ["Act: entry signal", "Caution: exit/trim signal", "Wait for earnings", "Watch: setting up or catalyst soon"];
+    if (sigAll || q) buckets.push("No signal");
+    for (const b of buckets) {
+      const grp = rows.filter((r) => r.bucket === b);
+      if (!grp.length) continue;
+      html += `<h2>${esc(b)} (${grp.length})</h2>` + grp.map(sigCard).join("");
+    }
+    if (res.failed.length) html += `<p class="note">No data for: ${esc(res.failed.join(", "))}.</p>`;
+  }
+  html += `<p class="note">How much to trust these: over 10 years on 55 stocks, a 9 EMA crossing above the 21 EMA did about 1 point better than a random day over the next 20 trading days, and a close below the 50 EMA predicted almost nothing. Use the signals as a shortlist, check the news and earnings dates, and size small. The news tone is a keyword guess. Prices are from Yahoo Finance and can be delayed. Nothing here places trades.</p>`;
+  $("#content").innerHTML = html;
+}
+async function openSignalsDialog() {
+  const st = await api("/api/signals");
+  $("#sig-lists").value = st.lists_text;
+  $("#sig-when").value = st.time ? "time" : "";
+  if (st.time) $("#sig-time").value = st.time;
+  $("#sig-tg-on").checked = st.telegram_on;
+  $("#sig-tg-token").value = "";
+  $("#sig-tg-token").placeholder = st.has_token ? "saved (leave empty to keep)" : "123456:ABC…";
+  $("#sig-tg-chat").value = st.telegram_chat;
+  $("#sig-err").textContent = "";
+  $("#sig-dlg").showModal();
+}
+async function saveSignalSettings() {
+  const settings = { signals_time: $("#sig-when").value === "time" ? $("#sig-time").value : "",
+                     signals_telegram_on: $("#sig-tg-on").checked, signals_telegram_chat: $("#sig-tg-chat").value.trim() };
+  if ($("#sig-tg-token").value.trim()) settings.signals_telegram_token = $("#sig-tg-token").value.trim();
+  await api("/api/state", { action: "settings", settings });
+}
+$("#sig-file").onchange = async (e) => {
+  const parts = [];
+  for (const f of e.target.files) {
+    const text = await f.text();
+    if (/^[^:\n]{1,60}:\s/m.test(text)) {   // already "List name: A, B" lines: keep each list
+      parts.push(...text.split("\n").map((l) => l.split("#")[0].trim()).filter((l) => /^[^:]{1,60}:\s/.test(l)));
+      continue;
+    }
+    const name = f.name.replace(/\.[^.]+$/, "").replace(/[:\n]/g, " ").trim() || "Imported";
+    const toks = text.replace(/^###.*$/gm, " ").split(/[\s,;|]+/).map((t) => t.trim().replace(/^"|"$/g, "")).filter((t) => /^[A-Za-z0-9.:\-=^]{1,25}$/.test(t) && !/^\d+([.,]\d+)?$/.test(t));
+    if (toks.length) parts.push(`${name}: ${[...new Set(toks)].join(", ")}`);
+  }
+  const box = $("#sig-lists");
+  box.value = (box.value.trim() ? box.value.trim() + "\n" : "") + parts.join("\n");
+  e.target.value = "";
+};
+$("#sig-form").addEventListener("submit", async (e) => {
+  if (e.submitter?.value !== "save") return;
+  e.preventDefault();
+  try {
+    await saveSignalSettings();
+    sig = await api("/api/signals/lists", { text: $("#sig-lists").value });
+    $("#sig-dlg").close();
+    if (Object.keys(sig.lists).length) sig = await api("/api/signals/scan", {});
+    view = "signals"; localStorage.setItem("view", view); render(); loadSignals();
+  } catch (err) { $("#sig-err").textContent = err.message; }
+});
+$("#sig-tg-test").onclick = async () => {
+  try { await saveSignalSettings(); await api("/api/signals/telegram-test", {}); $("#sig-err").textContent = "Sent. Check Telegram."; }
+  catch (err) { $("#sig-err").textContent = err.message; }
+};
+document.addEventListener("change", (e) => {
+  if (e.target.id === "sig-filter") { sigList = e.target.value; localStorage.setItem("sigList", sigList); render(); }
+  else if (e.target.id === "sig-all") { sigAll = e.target.checked; render(); }
+});
+
 // ---------- AI summary (optional, local)
 function aiPanel() {
   if (!ai.available) return "";
@@ -369,9 +535,16 @@ async function setState(action, body) {
   try { await api("/api/state", { action, ...body }); } catch (e) { console.warn(e); }
 }
 document.addEventListener("click", async (ev) => {
-  const t = ev.target.closest("[data-open],[data-act],[data-view],#open-settings,#quit,#ai-go");
+  const t = ev.target.closest("[data-open],[data-ext],[data-act],[data-view],#open-settings,#quit,#ai-go,#sig-edit,#sig-edit2,#sig-scan");
   if (!t) return;
-  if (t.dataset.open !== undefined) {
+  if (t.dataset.ext !== undefined) {
+    ev.preventDefault();
+    api("/api/open", { url: t.getAttribute("href") }).catch(() => window.open(t.href, "_blank"));
+  } else if (t.id === "sig-edit" || t.id === "sig-edit2") openSignalsDialog();
+  else if (t.id === "sig-scan") {
+    try { sig = await api("/api/signals/scan", {}); } catch (e) { alertBar(e.message); }
+    render(); loadSignals();
+  } else if (t.dataset.open !== undefined) {
     ev.preventDefault();
     api("/api/open", { url: t.getAttribute("href") }).catch(() => window.open(t.href, "_blank"));
     const id = t.dataset.open;
@@ -457,6 +630,8 @@ $("#set-reset").onclick = async () => { await api("/api/state", { action: "reset
 (async function start() {
   await load();
   loadMarkets();
+  loadSignals();
+  setInterval(() => { if (!sig?.busy) loadSignals(); }, 5 * 60000);   // pick up the automatic scans
   api("/api/ai/status").then((r) => { ai = r; if (view === "top") render(); }).catch(() => {});
   setInterval(() => api("/api/ping").catch(() => {}), 30000);
   setInterval(async () => {            // pick up the hourly background refresh without losing your place
