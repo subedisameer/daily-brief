@@ -390,6 +390,157 @@ def scan(lists: dict[str, list[str]], workers: int = 8, with_news: bool = True, 
 
 
 # ----------------------------------------------------------------------------
+# My portfolio: only the news that matters for your holdings
+# ----------------------------------------------------------------------------
+LEVERAGED_RE = re.compile(r"\b([2-4])x\b|\bultra(?:pro)?\b", re.I)
+FUND_WORDS = {"ETF", "ETFS", "DAILY", "BULL", "BEAR", "LONG", "SHORT", "SHARES", "TARGET", "TRUST", "FUND", "INDEX",
+              "T-REX", "REX", "PROSHARES", "DIREXION", "GRANITESHARES", "LEVERAGE", "LEVERAGED", "THE", "USD", "US"}
+ALIASES = {"GOOG": ["google", "alphabet"], "GOOGL": ["google", "alphabet"], "META": ["meta", "facebook"],
+           "BRK-B": ["berkshire"], "BRK-A": ["berkshire"]}
+
+# A headline "matters" when it is about one of these, in this order of importance.
+MATTERS = [
+    ("Earnings", r"earnings|results|quarter(ly)?|\bq[1-4]\b|revenue|\beps\b|guidance|outlook|forecast|\bbeats?\b|\bmiss(es|ed)?\b|profit warning"),
+    ("Filing", r"\b8-k\b|\b10-q\b|\b10-k\b|\bs-1\b|\bs-3\b|13d|13g|sec filing|offering|private placement|dilut|warrants?\b|reverse split|insiders? (sold|sells|bought|buys)|form 4|share sale"),
+    ("Analysts", r"upgrade|downgrade|price target|initiat\w* coverage|overweight|underweight|outperform|underperform|\brating\b"),
+    ("Management", r"\bceo\b|\bcfo\b|chief executive|chief financial|resign|steps? down|appoint|names new|board of directors"),
+    ("Deal", r"acqui|merger|\bmerge\b|buyout|takeover|agrees to buy|deal to buy|stake in|spin-?off|partnership|contract|awarded|joint venture"),
+    ("Legal", r"lawsuit|\bsues?\b|probe|investigat|subpoena|sec charges|\bfda\b|approval|recall|antitrust|export (control|ban|rules?)|tariff|delist|bankrupt"),
+    ("Big move", r"\bwhy\b.*\b(up|down|soar|jump|surg|plung|tumbl|fall|sink|slid|rall)\w*|stock (soars|jumps|plunges|tumbles|sinks|surges)"),
+]
+_MATTERS = [(k, re.compile(p, re.I)) for k, p in MATTERS]
+FLUFF = re.compile(r"should you|buy before|better buy|\bvs\.?\b|millionaire|retire|prediction:|top \d+|\d+ (stocks|reasons)"
+                   r"|is it time|time to buy|forever|could make you|if you invested|dividend stock|best .* to buy"
+                   r"|time to (sell|buy)|too late to|earnings dates|stock (price )?forecasts?|price forecast"
+                   r"|^(is|are|will|do|does|can|could|should|has|have)\b.*\?$"
+                   r"|what you need to know|what would it take|^opinion:|(out|under)performs broader|lags market|is this the", re.I)
+
+
+def google_news(query: str, days: int = 3) -> list[dict]:
+    """Google News search RSS (free, no key): extra coverage for holdings that Yahoo's feed misses."""
+    try:
+        import feedparser
+        from urllib.parse import quote_plus
+        url = f"https://news.google.com/rss/search?hl=en-US&gl=US&ceid=US:en&q={quote_plus(query)}+when:{days}d"
+        r = requests.get(url, headers={"User-Agent": UA}, timeout=15)
+        r.raise_for_status()
+        parsed = feedparser.parse(r.content)
+    except Exception:
+        return []
+    out = []
+    for e in parsed.entries[:30]:
+        stamp = e.get("published_parsed")
+        if not stamp:
+            continue
+        title, source = e.get("title", ""), ""
+        if " - " in title:
+            title, source = title.rsplit(" - ", 1)
+        out.append(dict(title=title.strip(), source=source.strip(), link=e.get("link", ""),
+                        published=datetime(*stamp[:6], tzinfo=timezone.utc).isoformat(), tone=tone(title)))
+    return out
+
+
+def fund_underlying(name: str, ticker: str) -> str | None:
+    """'Direxion Daily MU Bull 2X Shares' -> 'MU'; 'T-Rex 2X Long NVIDIA Daily Target ETF' -> 'NVIDIA'."""
+    for tok in re.findall(r"\b[A-Z][A-Z.\-]{0,6}\b", name or ""):
+        if tok not in FUND_WORDS and tok != ticker and not re.fullmatch(r"[2-4]X", tok):
+            return tok
+    return None
+
+
+def matters(title: str, keys: list[str]) -> str | None:
+    """The reason a headline matters, or None. It must name the company (or ticker) and not be advice fluff."""
+    low = title.lower()
+    if not any(re.search(r"\b" + re.escape(k.lower()) + r"\b", low) for k in keys if k):
+        return None
+    if FLUFF.search(title):
+        return None
+    for label, pat in _MATTERS:
+        if pat.search(title):
+            return label
+    return None
+
+
+COMMON_FIRST = {"planet", "block", "target", "general", "first", "united", "american", "international", "global",
+                "digital", "energy", "advanced", "applied", "new", "national", "royal", "western", "eastern", "joint",
+                "the", "bank", "capital", "true", "vertical", "rocket", "sun", "solar", "core", "life", "health"}
+
+
+def company_keys(ticker: str, name: str) -> list[str]:
+    """Words a headline must contain to be about this company: the ticker, plus its name ('Micron';
+    two words when the first is a common word, like 'Planet Labs')."""
+    keys = [ticker.split("-")[0]] + ALIASES.get(ticker, [])
+    words = [re.sub(r"[^A-Za-z0-9&]", "", w) for w in re.split(r"[\s.]+", name or "")]
+    words = [w for w in words if w]
+    while words and words[0].lower() in {"joint", "stock", "company", "public", "limited", "the"}:
+        words.pop(0)  # "Joint Stock Company Kaspi.kz" -> "Kaspi"
+    if words and len(words[0]) >= 3 and words[0].upper() not in FUND_WORDS:
+        keys.append(" ".join(words[:2]) if words[0].lower() in COMMON_FIRST and len(words) > 1 else words[0])
+    return keys
+
+
+def portfolio(tickers: list[str], workers: int = 6) -> dict:
+    yh = Yahoo()
+    yh.crumb()
+    today = datetime.now(timezone.utc).date()
+
+    def one(sym: str) -> dict:
+        row = dict(ticker=sym)
+        try:
+            bars, meta = yh.history(sym)
+            name = meta.get("longName") or meta.get("shortName") or sym
+            lev_m = LEVERAGED_RE.search(name)
+            lev = int(lev_m.group(1)) if lev_m and lev_m.group(1) else (2 if lev_m else 1)
+            under = fund_underlying(name, sym) if lev > 1 else None
+            a = analyse(bars) if len(bars) >= 30 else {}
+            row.update(name=name, leverage=lev, underlying=under, price=bars[-1]["c"],
+                       change=(bars[-1]["c"] / bars[-2]["c"] - 1) * 100 if len(bars) > 1 else 0.0,
+                       change5=(bars[-1]["c"] / bars[-6]["c"] - 1) * 100 if len(bars) > 6 else None,
+                       trend=a.get("trend"), line=a.get("line"), signals=a.get("signals", []), asof=bars[-1]["t"].isoformat())
+            row["big_move"] = abs(row["change"]) >= 5 * lev
+            ev = yh.events(under if under and under.isalpha() and len(under) <= 5 else sym) if meta.get("instrumentType") in ("EQUITY", "ETF") else {}
+            row.update({k: ev[k] for k in ("earnings", "earnings_estimated", "target_upside", "rating") if k in ev})
+            if row.get("earnings"):
+                try:
+                    row["earnings_in"] = (date.fromisoformat(row["earnings"]) - today).days
+                except ValueError:
+                    pass
+            # News for the company, or for the stock behind a 2x/3x fund.
+            q, qname = under or sym, name
+            if under:
+                try:
+                    _, um = yh.history(under) if under.isalpha() and len(under) <= 5 else ([], {})
+                    qname = um.get("shortName") or um.get("longName") or under
+                except Exception:
+                    qname = under
+                row["underlying_name"] = qname
+            keys = company_keys(q, qname) + ([under] if under else [])
+            gq = f'"{company_keys(q, qname)[-1]}" stock' if len(company_keys(q, qname)) > 1 else f"{q} stock"
+            seen, items = set(), []
+            for n in yh.news(q, days=3, n=12) + google_news(gq):
+                why = matters(n["title"], keys)
+                if why and n["title"] not in seen:
+                    seen.add(n["title"])
+                    n["why"] = why
+                    items.append(n)
+            order = [k for k, _ in MATTERS]
+            items.sort(key=lambda n: (order.index(n["why"]), n["published"]), reverse=False)
+            row["news"] = items[:5]
+        except Exception as exc:
+            row["error"] = type(exc).__name__
+        return row
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        rows = list(pool.map(one, list(dict.fromkeys(tickers))))
+    # Holdings with something to know first: big moves, earnings within 14 days, then news count.
+    def rank(r):
+        soon = r.get("earnings_in") is not None and 0 <= r["earnings_in"] <= 14
+        return (not r.get("big_move"), not soon, -len(r.get("news", [])), r["ticker"])
+    rows.sort(key=rank)
+    return dict(ran_at=datetime.now(timezone.utc).isoformat(), rows=rows)
+
+
+# ----------------------------------------------------------------------------
 # Text report and Telegram
 # ----------------------------------------------------------------------------
 def fmt_price(v: float) -> str:
@@ -456,6 +607,8 @@ class SignalStore:
         self.error = ""
         self.lists: dict[str, list[str]] = {}
         self.result: dict | None = None
+        self.folio: dict | None = None      # last "My portfolio" check
+        self.folio_busy = False
         for path, attr in ((self.lists_path, "lists"), (self.result_path, "result")):
             if path.exists():
                 try:
@@ -487,6 +640,39 @@ class SignalStore:
                 self.error = f"{type(exc).__name__}: {exc}"
             finally:
                 self.busy = False
+
+        threading.Thread(target=go, daemon=True).start()
+        return True
+
+    def portfolio_list(self, chosen: str = "") -> str:
+        """The list that holds your holdings: the one you chose, else the first named like 'portfolio'."""
+        if chosen in self.lists:
+            return chosen
+        for name in self.lists:
+            if re.search(r"portf?o|holding", name, re.I):
+                return name
+        return ""
+
+    def run_portfolio(self, chosen: str = "", max_age_min: int = 0) -> bool:
+        name = self.portfolio_list(chosen)
+        if self.folio_busy or not name:
+            return False
+        if max_age_min and self.folio and self.folio.get("list") == name and self.folio.get("tickers") == self.lists[name]:
+            age = datetime.now(timezone.utc) - datetime.fromisoformat(self.folio["ran_at"])
+            if age < timedelta(minutes=max_age_min):
+                return False
+        self.folio_busy = True
+
+        def go():
+            try:
+                res = portfolio(self.lists[name])
+                res.update(list=name, tickers=list(self.lists[name]))
+                self.folio = res
+            except Exception as exc:
+                self.folio = dict(ran_at=datetime.now(timezone.utc).isoformat(), rows=[], list=name,
+                                  tickers=[], error=f"{type(exc).__name__}: {exc}")
+            finally:
+                self.folio_busy = False
 
         threading.Thread(target=go, daemon=True).start()
         return True

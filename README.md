@@ -40,6 +40,7 @@ There is no AI rewriting the news. Every headline and excerpt is the publisher's
 |---|---|
 | **Desktop app** | A clean reading window: *Top today*, then Technology, Business & Startups, and Economy & World. Read stories fade, you can save or hide stories, and a market strip shows the S&P 500, Nasdaq, Nifty 50, US 10-year yield, dollar, gold, oil and bitcoin. |
 | **Desktop widget** | A small window in the corner of your screen with the top headlines and live prices. It can start when you sign in to Windows. |
+| **My portfolio** | Only the news that matters for what you own: earnings and guidance, filings and share sales, analyst changes, management changes, deals, legal news and big moves, plus upcoming earnings dates. For 2x and 3x funds it reads the news of the stock behind them. |
 | **Watchlist signals** | Paste or import your watchlists and get EMA trend and timing signals, the latest headlines and upcoming earnings for every ticker, sorted into *entry*, *exit or trim*, *wait for earnings* and *watch*. It scans itself after every US market close and can send the result to your own Telegram bot. Free: no account, API key or AI. |
 | **Telegram bot** | Send `/brief` to the bot in a private chat or a group and get the headlines with links about a minute later. |
 | **PDF briefs** *(optional)* | Three printable PDFs (Technology; Business, Finance & Startups; Economy & World), built by GitHub Actions on demand. |
@@ -93,6 +94,12 @@ nothing. The signals are a shortlist of what to look at, not buy and sell orders
 at a time you choose), about a minute for 400 tickers. To get it on your phone, create a bot with **@BotFather**, then
 enter its token and your chat id in the same window and tick *Also send each scan to Telegram*. The token is stored only
 on your PC.
+
+**My portfolio.** Keep a watchlist named *Portfolio* (or pick one in the view) with the tickers you own. The view
+checks them every hour while the app is open and shows only headlines from the past 3 days that name the company and
+are about earnings, filings, analyst or management changes, deals, legal or regulatory news, or a big move (5% in a day,
+10% for 2x funds). Advice pieces ("Should you buy…?", "Top 5 stocks…") are left out. Headlines come from Yahoo Finance
+and Google News, in the publishers' own words.
 
 **Without the app.** `signals.py` also runs on its own, for example from Windows Task Scheduler:
 
