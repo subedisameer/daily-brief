@@ -119,7 +119,8 @@ class Store:
             elif action == "settings":
                 new = body.get("settings") or {}
                 allowed = {"interests", "muted", "refresh_minutes", "hours", "ai_model", "markets", "signals_time",
-                           "signals_telegram_token", "signals_telegram_chat", "signals_telegram_on", "portfolio_list"}
+                           "signals_telegram_token", "signals_telegram_chat", "signals_telegram_on", "portfolio_list",
+                           "jumps_min_pct", "jumps_min_price", "jumps_min_volume", "jumps_notify"}
                 s["settings"].update({k: v for k, v in new.items() if k in allowed})
             elif action == "reset_settings":
                 s["settings"] = {}
@@ -451,6 +452,26 @@ def signals_after_scan(store: Store):
     return after
 
 
+def jumps_alert(store: Store):
+    """Pops up a Windows notification (and a Telegram message, if set up) for new green 25%+ jumps."""
+    def alert(rows: list[dict]) -> None:
+        s = store.settings()
+        if s.get("jumps_notify", True) is False:
+            return
+        top = sorted(rows, key=lambda r: -r["change"])
+        title = f"{len(rows)} stock{'s' if len(rows) > 1 else ''} up {int(float(s.get('jumps_min_pct') or 25))}%+ on a green candle"
+        body = ", ".join(f"{r['ticker']} +{r['change']:.0f}%" + (" (yours)" if r.get("lists") else "") for r in top[:6])
+        signals.notify_windows(title, body + ". Open Daily Brief, Big jumps.")
+        if s.get("signals_telegram_on") and s.get("signals_telegram_token") and s.get("signals_telegram_chat"):
+            lines = [title] + [f"- {r['ticker']} +{r['change']:.1f}% at {r['price']:.2f} (open {r['open']:.2f}), "
+                               f"{(r['rel_volume'] or 0):.1f}x volume, {r['name']}" for r in top[:15]]
+            try:
+                signals.send_telegram(s["signals_telegram_token"], s["signals_telegram_chat"], "\n".join(lines))
+            except Exception as exc:
+                print(f"Telegram send failed: {exc}")
+    return alert
+
+
 def make_handler(brief: Brief, store: Store, port: int, on_quit, on_show=None, sig: "signals.SignalStore | None" = None):
     ui = HERE / "app_ui.html"
     widget = HERE / "widget.html"
@@ -505,6 +526,11 @@ def make_handler(brief: Brief, store: Store, port: int, on_quit, on_show=None, s
                 self._send(200, store.settings())
             elif url.path == "/api/signals" and sig is not None:
                 self._send(200, signals_status(sig, store))
+            elif url.path == "/api/jumps" and sig is not None:
+                s = store.settings()
+                sig.run_jumps(s, force=bool(q.get("refresh")), alert=jumps_alert(store))
+                self._send(200, {"busy": sig.jumps_busy, "result": sig.jumps, "market_open": signals.us_market_open(),
+                                 "min_pct": float(s.get("jumps_min_pct") or 25), "notify": s.get("jumps_notify", True) is not False})
             elif url.path == "/api/portfolio" and sig is not None:
                 chosen = str(store.settings().get("portfolio_list") or "")
                 if q.get("refresh"):
@@ -687,6 +713,7 @@ def main(argv: list[str] | None = None) -> int:
             if sig.due(str(s.get("signals_time") or "")):
                 sig.run(after=signals_after_scan(store))
             sig.run_portfolio(str(s.get("portfolio_list") or ""), max_age_min=int(s.get("refresh_minutes", 60)))
+            sig.run_jumps(s, alert=jumps_alert(store))
             stop.wait(60)
 
     threading.Thread(target=scheduler, daemon=True).start()

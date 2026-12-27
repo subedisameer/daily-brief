@@ -137,14 +137,20 @@ class Yahoo:
 
     def crumb(self) -> str:
         with self._lock:
-            if self._crumb is None:
+            if not self._crumb:  # an empty answer is retried on the next call, not kept
                 try:
                     self.s.get("https://fc.yahoo.com", timeout=10)  # sets the cookie, even on a 404
                 except requests.RequestException:
                     pass
-                r = self.s.get(f"{YF1}/v1/test/getcrumb", timeout=10)
-                self._crumb = r.text.strip() if r.ok and len(r.text) < 40 else ""
-            return self._crumb
+                for host in (YF1, YF1.replace("query1", "query2")):
+                    try:
+                        r = self.s.get(f"{host}/v1/test/getcrumb", timeout=10)
+                    except requests.RequestException:
+                        continue
+                    if r.ok and 0 < len(r.text.strip()) < 40 and "<" not in r.text:
+                        self._crumb = r.text.strip()
+                        break
+            return self._crumb or ""
 
     def history(self, sym: str) -> tuple[list[dict], dict]:
         j = self.get(f"{YF1}/v8/finance/chart/{sym}", range="2y", interval="1d")
@@ -541,6 +547,140 @@ def portfolio(tickers: list[str], workers: int = 6) -> dict:
 
 
 # ----------------------------------------------------------------------------
+# Big jumps: any US-listed stock up 25%+ today on a green candle
+# ----------------------------------------------------------------------------
+MAJOR_EXCHANGES = ["NMS", "NGM", "NCM", "NYQ", "ASE", "PCX", "BTS"]  # Nasdaq tiers, NYSE, NYSE American, Arca, Cboe
+
+
+def big_jumps(min_pct: float = 25, min_price: float = 1, min_volume: int = 300_000, yh: "Yahoo | None" = None,
+              with_news: bool = True) -> list[dict]:
+    """Every stock on a major US exchange up at least min_pct today, from Yahoo's free screener.
+    'green' means the price is above today's open (the day's candle is green, not a gap that faded)."""
+    yh = yh or Yahoo()
+    crumb = yh.crumb()
+    body = {"offset": 0, "size": 100, "sortField": "percentchange", "sortType": "DESC", "quoteType": "EQUITY",
+            "userId": "", "userIdType": "guid",
+            "query": {"operator": "AND", "operands": [
+                {"operator": "gt", "operands": ["percentchange", min_pct]},
+                {"operator": "eq", "operands": ["region", "us"]},
+                {"operator": "or", "operands": [{"operator": "eq", "operands": ["exchange", e]} for e in MAJOR_EXCHANGES]},
+                {"operator": "gt", "operands": ["intradayprice", min_price]},
+                {"operator": "gt", "operands": ["dayvolume", min_volume]}]}}
+    quotes = None
+    for attempt in range(2):
+        try:
+            r = yh.s.post(f"{YF1}/v1/finance/screener", params={"crumb": crumb} if crumb else {}, json=body, timeout=20)
+            if r.status_code in (401, 403) and attempt == 0:
+                yh._crumb, crumb = None, yh.crumb()
+                continue
+            r.raise_for_status()
+            quotes = (r.json().get("finance", {}).get("result") or [{}])[0].get("quotes", [])
+            break
+        except (requests.RequestException, ValueError):
+            if attempt:
+                break
+    if quotes is None:  # the full-market screener refused us: fall back to Yahoo's ready-made gainer lists
+        quotes = {}
+        for sid in ("day_gainers", "small_cap_gainers", "aggressive_small_caps"):
+            try:
+                j = yh.get(f"{YF1}/v1/finance/screener/predefined/saved", scrIds=sid, count=250)
+                for q in (j["finance"]["result"] or [{}])[0].get("quotes", []):
+                    quotes[q["symbol"]] = q
+            except Exception:
+                pass
+        quotes = [q for q in quotes.values() if (q.get("regularMarketChangePercent") or 0) >= min_pct
+                  and q.get("exchange") in MAJOR_EXCHANGES and (q.get("regularMarketPrice") or 0) >= min_price
+                  and (q.get("regularMarketVolume") or 0) >= min_volume]
+        quotes.sort(key=lambda q: -q["regularMarketChangePercent"])
+    out = []
+    for q in quotes:
+        price, opn = q.get("regularMarketPrice"), q.get("regularMarketOpen")
+        if not price:
+            continue
+        avg = q.get("averageDailyVolume3Month") or 0
+        ts = q.get("regularMarketTime")
+        out.append(dict(
+            ticker=q["symbol"], name=q.get("longName") or q.get("shortName") or q["symbol"],
+            change=q.get("regularMarketChangePercent", 0.0), price=price, open=opn,
+            prev_close=q.get("regularMarketPreviousClose"), high=q.get("regularMarketDayHigh"),
+            green=bool(opn and price > opn), market_cap=q.get("marketCap"), volume=q.get("regularMarketVolume"),
+            rel_volume=(q.get("regularMarketVolume") or 0) / avg if avg else None,
+            from_52w_high=(price / q["fiftyTwoWeekHigh"] - 1) * 100 if q.get("fiftyTwoWeekHigh") else None, exchange=q.get("fullExchangeName") or q.get("exchange"),
+            day=datetime.fromtimestamp(ts, timezone.utc).astimezone(timezone(timedelta(hours=-5))).date().isoformat() if ts else None,
+        ))
+    if with_news:
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            days = 2 if us_market_open() else 5  # weekends and holidays: reach back to the last session
+
+            def why(x):  # what moved it: headlines that name the company (strict, these are often unknown names)
+                short = jump_name(x["name"])
+                tick = re.compile(r"\b" + re.escape(x["ticker"]) + r"\b")
+                name_re = re.compile(r"\b" + re.escape(short.lower()) + r"\b") if short else None
+                items, seen = [], set()
+                q = f'"{short}" OR "{x["ticker"]}" stock' if short else f'"{x["ticker"]}" stock'
+                for n in yh.news(x["ticker"], days=days, n=8) + google_news(q, days=days):
+                    t = n["title"]
+                    if t not in seen and not QUOTE_PAGE.search(t) and (tick.search(t) or (name_re and name_re.search(t.lower()))):
+                        seen.add(t)
+                        items.append(n)
+                return sorted(items, key=lambda n: n["published"], reverse=True)[:3]
+            for row, n in zip(out, pool.map(why, out)):
+                row["news"] = n
+    return out
+
+
+# Quote and data pages that news searches return, which say nothing about why a stock moved.
+QUOTE_PAGE = re.compile(r"market cap –|stock price|price today|historical prices|live chart|quote comparison|"
+                        r"\b(call|put) \(|sec filings|\bstocks?$|price forecast|should you buy", re.I)
+
+
+def jump_name(name: str) -> str:
+    """'Eagle Nuclear Energy Corp.' -> 'Eagle Nuclear'; 'Commerce.com, Inc.' -> 'Commerce.com'. Two words,
+    because one common word ('Eagle', 'Jupiter') matches other companies' headlines."""
+    name = re.split(r",| - ", name or "")[0]
+    words = [w.strip(".") for w in name.split()]
+    words = [w for w in words if w and w.lower() not in {"inc", "corp", "corporation", "co", "ltd", "limited", "plc", "lp",
+                                                          "holdings", "group", "company", "the", "sa", "nv", "ag"}]
+    if not words:
+        return ""
+    return " ".join(words[:2]) if len(words) > 1 or len(words[0]) < 5 else words[0]
+
+
+def notify_windows(title: str, body: str) -> bool:
+    """A Windows notification (toast) through PowerShell, which every Windows 10/11 PC has. No extra packages."""
+    if os.name != "nt":
+        return False
+    import subprocess
+    script = (
+        "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null;"
+        "[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] > $null;"
+        "$t = [Security.SecurityElement]::Escape($env:DB_TITLE); $b = [Security.SecurityElement]::Escape($env:DB_BODY);"
+        "$x = New-Object Windows.Data.Xml.Dom.XmlDocument;"
+        "$x.LoadXml(\"<toast><visual><binding template='ToastGeneric'><text>$t</text><text>$b</text></binding></visual></toast>\");"
+        "$app = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe';"
+        "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($app).Show([Windows.UI.Notifications.ToastNotification]::new($x))"
+    )
+    env = dict(os.environ, DB_TITLE=title[:120], DB_BODY=body[:400])
+    try:
+        subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],
+                       env=env, timeout=20, capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        return True
+    except Exception:
+        return False
+
+
+def us_market_open(now: datetime | None = None) -> bool:
+    """Regular session, 9:30 AM to 4:00 PM New York time on weekdays (holidays not checked)."""
+    now = now or datetime.now(timezone.utc)
+    try:
+        from zoneinfo import ZoneInfo
+        ny = now.astimezone(ZoneInfo("America/New_York"))
+    except Exception:
+        ny = now.astimezone(timezone(timedelta(hours=-5)))
+    return ny.weekday() < 5 and (9, 30) <= (ny.hour, ny.minute) < (16, 0)
+
+
+# ----------------------------------------------------------------------------
 # Text report and Telegram
 # ----------------------------------------------------------------------------
 def fmt_price(v: float) -> str:
@@ -609,6 +749,13 @@ class SignalStore:
         self.result: dict | None = None
         self.folio: dict | None = None      # last "My portfolio" check
         self.folio_busy = False
+        self.jumps: dict | None = None      # last "Big jumps" check
+        self.jumps_busy = False
+        self.alerted_path = folder / "alerted.json"
+        try:
+            self.alerted: dict = json.loads(self.alerted_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            self.alerted = {}
         for path, attr in ((self.lists_path, "lists"), (self.result_path, "result")):
             if path.exists():
                 try:
@@ -673,6 +820,52 @@ class SignalStore:
                                   tickers=[], error=f"{type(exc).__name__}: {exc}")
             finally:
                 self.folio_busy = False
+
+        threading.Thread(target=go, daemon=True).start()
+        return True
+
+    def run_jumps(self, settings: dict, force: bool = False, alert=None) -> bool:
+        """Check for big jumps: every 15 minutes while the US market is open, and once after the close.
+        `alert(rows)` gets the green jumps not alerted before today (each ticker once a day)."""
+        if self.jumps_busy:
+            return False
+        now = datetime.now(timezone.utc)
+        if not force and self.jumps:
+            last = datetime.fromisoformat(self.jumps["ran_at"])
+            if us_market_open(now):
+                if now - last < timedelta(minutes=15):
+                    return False
+            elif last >= last_us_close(now.astimezone()):
+                return False
+        self.jumps_busy = True
+        mine = {t: [k for k, v in self.lists.items() if t in v] for t in {t for v in self.lists.values() for t in v}}
+
+        def go():
+            try:
+                rows = big_jumps(float(settings.get("jumps_min_pct") or 25), float(settings.get("jumps_min_price") or 1),
+                                 int(settings.get("jumps_min_volume") or 300_000))
+                for r in rows:
+                    r["lists"] = mine.get(r["ticker"], [])
+                self.jumps = dict(ran_at=now.isoformat(), rows=rows, market_open=us_market_open(now))
+                fresh = []
+                ny_today = last_us_close(now + timedelta(hours=8)).date().isoformat()  # this trading day in New York
+                for r in rows:
+                    key = f"{r['ticker']}|{r.get('day')}"
+                    # alert only for today's session, so opening the app on a weekend doesn't pop up old news
+                    if r["green"] and r.get("day") == ny_today and key not in self.alerted:
+                        self.alerted[key] = now.isoformat()
+                        fresh.append(r)
+                if fresh:
+                    cutoff = (now - timedelta(days=7)).isoformat()
+                    self.alerted = {k: v for k, v in self.alerted.items() if v >= cutoff}
+                    self.alerted_path.write_text(json.dumps(self.alerted), encoding="utf-8")
+                    if alert:
+                        alert(fresh)
+            except Exception as exc:
+                self.jumps = dict(ran_at=now.isoformat(), rows=(self.jumps or {}).get("rows", []),
+                                  error=f"{type(exc).__name__}: {exc}")
+            finally:
+                self.jumps_busy = False
 
         threading.Thread(target=go, daemon=True).start()
         return True

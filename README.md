@@ -41,6 +41,7 @@ There is no AI rewriting the news. Every headline and excerpt is the publisher's
 | **Desktop app** | A clean reading window: *Top today*, then Technology, Business & Startups, and Economy & World. Read stories fade, you can save or hide stories, and a market strip shows the S&P 500, Nasdaq, Nifty 50, US 10-year yield, dollar, gold, oil and bitcoin. |
 | **Desktop widget** | A small window in the corner of your screen with the top headlines and live prices. It can start when you sign in to Windows. |
 | **My portfolio** | Only the news that matters for what you own: earnings and guidance, filings and share sales, analyst changes, management changes, deals, legal news and big moves, plus upcoming earnings dates. For 2x and 3x funds it reads the news of the stock behind them. |
+| **Big jumps** | Every stock on Nasdaq, NYSE or NYSE American that is up 25% or more today on a green candle, with the headlines that explain the move. A Windows notification pops up for each new one, and a Telegram message if you set that up. |
 | **Watchlist signals** | Paste or import your watchlists and get EMA trend and timing signals, the latest headlines and upcoming earnings for every ticker, sorted into *entry*, *exit or trim*, *wait for earnings* and *watch*. It scans itself after every US market close and can send the result to your own Telegram bot. Free: no account, API key or AI. |
 | **Telegram bot** | Send `/brief` to the bot in a private chat or a group and get the headlines with links about a minute later. |
 | **PDF briefs** *(optional)* | Three printable PDFs (Technology; Business, Finance & Startups; Economy & World), built by GitHub Actions on demand. |
@@ -100,6 +101,14 @@ checks them every hour while the app is open and shows only headlines from the p
 are about earnings, filings, analyst or management changes, deals, legal or regulatory news, or a big move (5% in a day,
 10% for 2x funds). Advice pieces ("Should you buy…?", "Top 5 stocks…") are left out. Headlines come from Yahoo Finance
 and Google News, in the publishers' own words.
+
+**Big jumps.** While the US market is open (9:30 AM to 4 PM New York time, 8:15 PM to 2:45 AM in Nepal) the app
+checks Yahoo Finance's free screener every 15 minutes for stocks up 25% or more on the day, priced above $1, with at
+least 300,000 shares traded. *Green* means the price is above the day's open, so the jump is holding rather than
+fading. Each new green jump pops up a Windows notification once a day (untick *Notify me* in the view to stop them),
+and goes to Telegram too if you turned that on under Watchlist signals. Jumps that fell back below the open are listed
+separately, without a notification. A jump is a reason to look, not a buy signal: many of these are tiny companies,
+and some give the gain back within days.
 
 **Without the app.** `signals.py` also runs on its own, for example from Windows Task Scheduler:
 
@@ -238,6 +247,7 @@ A bot can only have one receiver, so other tools that poll the same bot stop rec
 * Merging "the same story" is deliberately cautious, so related stories sometimes stay separate.
 * Market prices come from Yahoo Finance's public data and can be delayed.
 * Watchlist signals depend on the same free Yahoo data, which has no guarantee: if Yahoo changes it, scans can fail until the code is updated.
+* Big jumps uses Yahoo's free stock screener. If Yahoo refuses it, the app falls back to Yahoo's ready-made gainer lists, which can miss some small companies. Notifications only arrive while the app or its desktop widget is open. The "with Widget" installer can start the widget when you sign in to Windows.
 * The installer isn't code-signed yet, which is why Windows asks before running it.
 
 ## Contributing
