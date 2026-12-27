@@ -119,7 +119,7 @@ class Store:
             elif action == "settings":
                 new = body.get("settings") or {}
                 allowed = {"interests", "muted", "refresh_minutes", "hours", "ai_model", "markets", "signals_time",
-                           "signals_telegram_token", "signals_telegram_chat", "signals_telegram_on"}
+                           "signals_telegram_token", "signals_telegram_chat", "signals_telegram_on", "portfolio_list"}
                 s["settings"].update({k: v for k, v in new.items() if k in allowed})
             elif action == "reset_settings":
                 s["settings"] = {}
@@ -505,6 +505,14 @@ def make_handler(brief: Brief, store: Store, port: int, on_quit, on_show=None, s
                 self._send(200, store.settings())
             elif url.path == "/api/signals" and sig is not None:
                 self._send(200, signals_status(sig, store))
+            elif url.path == "/api/portfolio" and sig is not None:
+                chosen = str(store.settings().get("portfolio_list") or "")
+                if q.get("refresh"):
+                    sig.run_portfolio(chosen)
+                else:
+                    sig.run_portfolio(chosen, max_age_min=30)  # fresh enough? keep the last check
+                self._send(200, {"busy": sig.folio_busy, "list": sig.portfolio_list(chosen), "lists": list(sig.lists),
+                                 "result": sig.folio})
             elif url.path == "/api/ai/status":
                 models = ollama_models()
                 self._send(200, {"available": bool(models), "models": models,
@@ -678,6 +686,7 @@ def main(argv: list[str] | None = None) -> int:
                 brief.refresh(hours, wait=True)
             if sig.due(str(s.get("signals_time") or "")):
                 sig.run(after=signals_after_scan(store))
+            sig.run_portfolio(str(s.get("portfolio_list") or ""), max_age_min=int(s.get("refresh_minutes", 60)))
             stop.wait(60)
 
     threading.Thread(target=scheduler, daemon=True).start()
