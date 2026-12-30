@@ -12,14 +12,14 @@
     --line: #e3e6ea; --accent: #1f4f8a; --accent-soft: #e7eef8; --up: #137a3f; --down: #b3261e;
     --chip: #eef0f3; --hot: #8a4b00; --hot-soft: #fdf0dc; --shadow: 0 1px 2px rgba(16, 24, 40, .06);
     /* one color per category */
-    --c-top: #a86200; --c-picks: #7b3fc4; --c-portfolio: #137a3f; --c-jumps: #c62828; --c-tech: #1d5fbf; --c-business: #c2410c; --c-economy: #b0266b; --c-signals: #5f6f00; --c-saved: #0e7490; --c-noise: #5d6875; --c-health: #4f46e5;
+    --c-top: #a86200; --c-picks: #7b3fc4; --c-portfolio: #137a3f; --c-jumps: #c62828; --c-ideas: #0a7d5c; --c-tech: #1d5fbf; --c-business: #c2410c; --c-economy: #b0266b; --c-signals: #5f6f00; --c-saved: #0e7490; --c-noise: #5d6875; --c-health: #4f46e5;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #12161b; --panel: #1a2027; --ink: #e6e9ed; --muted: #a2acb7; --faint: #75808c;
       --line: #2a323b; --accent: #7fb0ec; --accent-soft: #1f2d3d; --up: #4cc27f; --down: #ff7b72;
       --chip: #252d36; --hot: #f0b45c; --hot-soft: #33281a; --shadow: none;
-      --c-top: #f5b942; --c-picks: #b794f6; --c-portfolio: #4cc27f; --c-jumps: #ff7b72; --c-tech: #6fa8ff; --c-business: #fb923c; --c-economy: #f472b6; --c-signals: #c6d84a; --c-saved: #22d3ee; --c-noise: #a2acb7; --c-health: #8f93ff;
+      --c-top: #f5b942; --c-picks: #b794f6; --c-portfolio: #4cc27f; --c-jumps: #ff7b72; --c-ideas: #2fd9a4; --c-tech: #6fa8ff; --c-business: #fb923c; --c-economy: #f472b6; --c-signals: #c6d84a; --c-saved: #22d3ee; --c-noise: #a2acb7; --c-health: #8f93ff;
     }
   }
   * { box-sizing: border-box; }
@@ -166,6 +166,19 @@
   .facts .n { font-size: 12px; color: var(--muted); } .facts .v { font-weight: 600; font-variant-numeric: tabular-nums; }
   .plain { margin: 6px 0 0; padding-left: 18px; font-size: 14px; } .plain li { margin: 3px 0; }
 
+  /* Buy ideas. The chart's colors are fixed: they mean the same thing on every card. */
+  :root { --idea-bg: #ecfdf3; --good-zone: #12b76a; --calm-zone: #2e90fa; --old-high: #f79009; --stop: #f04438; --avg50: #2e90fa; --avg200: #98a2b3; }
+  @media (prefers-color-scheme: dark) { :root { --idea-bg: #13251d; } }
+  .ideas { background: var(--idea-bg); border: 1px solid color-mix(in srgb, var(--good-zone) 30%, transparent); border-left: 4px solid var(--good-zone); border-radius: 12px; padding: 14px 16px 6px; margin-bottom: 16px; }
+  .ideas h3 { margin: 0 0 2px; font-size: 16px; } .ideas > .note { margin: 0 0 12px; }
+  .ideas.slim { padding: 10px 16px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .swatch { display: inline-block; width: 14px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+  .hint-line { margin: 6px 0 0; font-size: 14px; }
+  .plot { position: relative; margin-top: 8px; }
+  .plot svg { display: block; width: 100%; height: auto; }
+  .plot text { font-size: 11.5px; fill: var(--muted); }
+  .plot .tip { position: absolute; top: 0; pointer-events: none; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 5px 9px; font-size: 12px; line-height: 1.45; white-space: nowrap; box-shadow: 0 2px 8px rgba(0, 0, 0, .18); display: none; font-variant-numeric: tabular-nums; }
+
   /* Settings */
   dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--ink); width: min(760px, 92vw); padding: 0; }
   dialog::backdrop { background: rgba(10, 14, 20, .45); }
@@ -269,7 +282,7 @@ let version = "";
 let lost = false;   // the app didn't answer the last time we asked for the news
 let data = null, view = localStorage.getItem("view") || "top", ai = { available: false, models: [] };
 let readSet = new Set(), savedMap = new Map(), aiText = null, aiStories = [], aiBusy = false;
-let sig = null, sigList = localStorage.getItem("sigList") || "", sigAll = false, folio = null, daily = null, jumps = null, picks = null, picksTab = "today";
+let sig = null, sigList = localStorage.getItem("sigList") || "", sigAll = false, folio = null, daily = null, jumps = null, picks = null, picksTab = "today", ideas = null;
 $("#hide-read").checked = localStorage.getItem("hideRead") === "1";
 
 async function api(path, body) {
@@ -325,6 +338,7 @@ const LOOK = {
   picks: svg('<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.6.5.6 1.2.6 1.2h6s0-.7.6-1.2A6 6 0 0 0 12 3z"/>'),
   portfolio: svg('<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V4h6v3M3 13h18"/>'),
   jumps: svg('<path d="M3 17l6-6 4 4 8-9M15 6h6v6"/>'),
+  ideas: svg('<path d="M7 3v3M7 14v4M17 5v4M17 17v4"/><rect x="4.5" y="6" width="5" height="8" rx="1"/><rect x="14.5" y="9" width="5" height="8" rx="1"/>'),
   tech: svg('<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>'),
   business: svg('<path d="M4 21V5l8-2v18M12 9l8 2v10M2 21h20M7 8h2M7 12h2M7 16h2M15 14h2M15 17h2"/>'),
   economy: svg('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>'),
@@ -339,11 +353,11 @@ const catColor = (id) => category(id || "") ? `var(--c-${category(id)})` : "var(
 // ---------- render
 const navItem = (id, label, n) => `<button class="nav-item ${view === id ? "active" : ""}" data-view="${esc(id)}" style="--c:${catColor(id)}"><span class="ico">${LOOK[category(id)] || ""}</span><span class="lab">${esc(label)}</span><span class="count">${n}</span></button>`;
 function renderNav() {
-  const items = [["top", "Top today"], ["picks", "Daily picks"], ["portfolio", "My portfolio"], ["jumps", "Big jumps"]];
+  const items = [["top", "Top today"], ["picks", "Daily picks"], ["portfolio", "My portfolio"], ["jumps", "Big jumps"], ["ideas", "Buy ideas"]];
   if (data && !data.empty) for (const e of data.editions) items.push([e.id, shortName(e.title)]);
   let html = `<div class="brand"><img src="/icon.png" alt="">Daily Brief</div><div class="brand-sub">Only what matters, past ${data?.hours ?? 24}h</div>`;
   for (const [id, label] of items) {
-    const n = id === "picks" ? picksToday().filter((p) => !p.opened && !p.vote).length || "" : id === "jumps" ? (jumps?.result?.rows || []).filter((r) => r.green).length || "" : id === "portfolio" ? folioCount() : data && !data.empty ? unread(storiesFor(id)) : "";
+    const n = id === "picks" ? picksToday().filter((p) => !p.opened && !p.vote).length || "" : id === "jumps" ? (jumps?.result?.rows || []).filter((r) => r.green).length || "" : id === "portfolio" ? folioCount() : id === "ideas" ? newIdeas().length || "" : data && !data.empty ? unread(storiesFor(id)) : "";
     html += navItem(id, label, n);
   }
   html += `<div class="nav-sep"></div>`;
@@ -404,6 +418,7 @@ function render() {
   if (view === "signals") { $("#view-title").textContent = titles.signals; renderSignals(); return; }
   if (view === "portfolio") { $("#view-title").textContent = "My portfolio"; renderPortfolio(); return; }
   if (view === "picks") { $("#view-title").textContent = "Daily picks"; renderPicks(); return; }
+  if (view === "ideas") { $("#view-title").textContent = "Buy ideas"; renderIdeas(); return; }
   if (view === "jumps") { $("#view-title").textContent = "Big jumps"; renderJumps(); return; }
   if (!data || data.empty) {
     $("#view-title").textContent = "Daily Brief";
@@ -426,6 +441,7 @@ function render() {
     html = `<p class="note">${hits.length} stories match "${esc(q)}" across all briefs.</p>` + hits.map((s) => card(s, true)).join("");
   } else if (view === "top") {
     html += `<p class="note">The most important stories across all your briefs, ranked by how many independent outlets reported them, your interests, and recency. Headlines and excerpts are the publishers' own words.</p>`;
+    html += ideasStrip();
     html += aiPanel();
     const list = visible(data.top);
     html += list.length ? list.map((s) => card(s, true)).join("") : `<div class="banner">You're all caught up.</div>`;
@@ -558,7 +574,7 @@ $("#sig-form").addEventListener("submit", async (e) => {
     $("#sig-dlg").close();
     if (Object.keys(sig.lists).length) sig = await api("/api/signals/scan", {});
     if (view !== "portfolio") { view = "signals"; localStorage.setItem("view", view); }
-    render(); loadSignals(); loadPortfolio(true);
+    render(); loadSignals(); loadIdeas(); loadPortfolio(true);
   } catch (err) { $("#sig-err").textContent = err.message; }
 });
 $("#sig-tg-test").onclick = async () => {
@@ -751,6 +767,125 @@ function renderJumps() {
   $("#content").innerHTML = html;
 }
 
+// ---------- buy ideas: the strongest stock of each watchlist, with the formation colored on its chart
+async function loadIdeas() {
+  const before = ideas?.result?.ran_at;
+  try { ideas = await api("/api/ideas"); } catch { return; }
+  if (view === "ideas" || (view === "top" && ideas.result?.ran_at !== before)) render(); else renderNav();
+  if (ideas.busy) setTimeout(loadIdeas, 2500);
+}
+const newIdeas = () => (ideas?.result?.ideas || []).filter((i) => i.new);
+const ZONE = { pullback: "good-zone", dip: "good-zone", flag: "calm-zone", base: "calm-zone", high: "old-high" };
+const FORMATION = {
+  pullback: (f) => `The price came back to its ${f.average}-day average and closed above it on a green candle.`,
+  flag: () => "After a quick rise of 15% or more the price paused, then closed above the pause.",
+  base: () => "The price stayed within 15% for five weeks, then closed above that range on heavy volume.",
+  high: () => "Its highest close in a year, on at least 1.5 times the usual volume. The dashed amber line is the old high.",
+  dip: () => "A quick, steep fall in a stock that is still in an uptrend.",
+};
+const idea$ = (i, v) => i.currency === "USD" ? "$" + fmtPx(v) : `${fmtPx(v)} ${esc(i.currency)}`;
+function sessionsAgo(i) {
+  const n = i.chart.days.length - 1 - i.formation.end;
+  return n === 0 ? "at the last close" : n === 1 ? "one session ago" : n + " sessions ago";
+}
+const PLOT = { w: 880, h: 250, left: 4, right: 104, top: 10, bottom: 20 };
+const plotX = (n, k) => PLOT.left + (k + 0.5) * (PLOT.w - PLOT.left - PLOT.right) / n;
+function ideaChart(i) {
+  const c = i.chart, f = i.formation, n = c.days.length, P = PLOT, x = (k) => plotX(n, k), step = x(1) - x(0), end = P.w - P.right;
+  const all = [...c.l, ...c.h, ...c.e50, ...c.e200, i.cancel], lo = Math.min(...all), hi = Math.max(...all);
+  const y = (v) => P.top + (hi - v) / (hi - lo || 1) * (P.h - P.top - P.bottom);
+  const px = (v) => v.toFixed(1);
+  let s = "";
+  let month = "", lastX = -99;
+  c.days.forEach((d, k) => {
+    if (d.slice(0, 7) !== month) {
+      if (month && x(k) - lastX > 40 && x(k) < end - 20) {
+        s += `<line x1="${px(x(k) - step / 2)}" x2="${px(x(k) - step / 2)}" y1="${P.top}" y2="${P.h - P.bottom}" stroke="var(--line)"/><text x="${px(x(k) - step / 2 + 3)}" y="${P.h - 6}">${new Date(d + "T12:00:00").toLocaleDateString(undefined, { month: "short" })}</text>`;
+        lastX = x(k);
+      }
+      month = d.slice(0, 7);
+    }
+  });
+  if (f && f.kind !== "high") {
+    const x0 = x(f.start) - step / 2, x1 = x(f.end) + step / 2, strength = ZONE[f.kind] === "good-zone" ? 0.2 : 0.15;
+    s += `<rect x="${px(x0)}" y="${px(y(f.hi))}" width="${px(x1 - x0)}" height="${px(Math.max(3, y(f.lo) - y(f.hi)))}" rx="3" fill="var(--${ZONE[f.kind]})" fill-opacity="${strength}" stroke="var(--${ZONE[f.kind]})" stroke-opacity=".55"/>`;
+  }
+  for (let k = 0; k < n; k++) {
+    const up = c.c[k] >= c.o[k], color = `var(--${up ? "up" : "down"})`, a = y(Math.max(c.o[k], c.c[k])), b = y(Math.min(c.o[k], c.c[k]));
+    s += `<line x1="${px(x(k))}" x2="${px(x(k))}" y1="${px(y(c.h[k]))}" y2="${px(y(c.l[k]))}" stroke="${color}" opacity=".8"/><rect x="${px(x(k) - step * 0.32)}" y="${px(a)}" width="${px(step * 0.64)}" height="${px(Math.max(1, b - a))}" fill="${color}" opacity=".8"/>`;
+  }
+  const line = (v, color) => `<polyline points="${v.map((p, k) => px(x(k)) + "," + px(y(p))).join(" ")}" fill="none" stroke="var(--${color})" stroke-width="2" stroke-linejoin="round"/>`;
+  s += line(c.e200, "avg200") + line(c.e50, "avg50");
+  if (f?.kind === "high") s += `<line x1="${px(x(f.start))}" x2="${end}" y1="${px(y(f.hi))}" y2="${px(y(f.hi))}" stroke="var(--old-high)" stroke-width="2" stroke-dasharray="6 4"/>`;
+  s += `<line x1="${P.left}" x2="${end}" y1="${px(y(i.cancel))}" y2="${px(y(i.cancel))}" stroke="var(--stop)" stroke-width="2" stroke-dasharray="6 4"/>`;
+  if (f) s += `<rect x="${px(x(f.end) - step / 2 - 1.5)}" y="${px(y(c.h[f.end]) - 4)}" width="${px(step + 3)}" height="${px(y(c.l[f.end]) - y(c.h[f.end]) + 8)}" rx="2.5" fill="none" stroke="var(--good-zone)" stroke-width="2"/>`;
+  // names of the lines at the right edge, pushed apart where they would overlap
+  const names = [["Wrong below", i.cancel, "stop"], ["50-day avg", c.e50[n - 1], "avg50"], ["200-day avg", c.e200[n - 1], "avg200"], ["Close", i.close, ""]];
+  if (f?.kind === "high") names.push(["Old high", f.hi, "old-high"]);
+  const tags = names.map(([t, v, color]) => ({ t, color, y: y(v) })).sort((a, b) => a.y - b.y);
+  for (let k = 1; k < tags.length; k++) tags[k].y = Math.max(tags[k].y, tags[k - 1].y + 14);
+  for (let k = tags.length - 1, max = P.h - P.bottom; k >= 0; k--, max -= 14) tags[k].y = Math.min(tags[k].y, max);
+  for (const t of tags) s += (t.color ? `<line x1="${end + 6}" x2="${end + 16}" y1="${px(t.y)}" y2="${px(t.y)}" stroke="var(--${t.color})" stroke-width="3"/>` : "") + `<text x="${end + 21}" y="${px(t.y + 4)}" ${t.color ? "" : `style="font-weight:600;fill:var(--ink)"`}>${t.t}</text>`;
+  const label = `${i.ticker}, six months of daily prices, last close ${fmtPx(i.close)}, 50-day average ${fmtPx(c.e50[n - 1])}, 200-day average ${fmtPx(c.e200[n - 1])}, idea is wrong below ${fmtPx(i.cancel)}`;
+  return `<div class="plot" data-plot="${esc(i.ticker)}"><svg viewBox="0 0 ${P.w} ${P.h}" role="img" aria-label="${esc(label)}">${s}<line class="cross" y1="${P.top}" y2="${P.h - P.bottom}" stroke="var(--muted)" visibility="hidden"/></svg><div class="tip"></div></div>`;
+}
+document.addEventListener("mousemove", (e) => {
+  const plot = e.target.closest?.(".plot");
+  for (const p of document.querySelectorAll(".plot")) if (p !== plot) { p.querySelector(".tip").style.display = "none"; p.querySelector(".cross").setAttribute("visibility", "hidden"); }
+  const i = plot && ideas?.result?.ideas.find((x) => x.ticker === plot.dataset.plot);
+  if (!i) return;
+  const c = i.chart, n = c.days.length, box = plot.getBoundingClientRect(), scale = box.width / PLOT.w;
+  const k = Math.max(0, Math.min(n - 1, Math.round(((e.clientX - box.left) / scale - PLOT.left) * n / (PLOT.w - PLOT.left - PLOT.right) - 0.5)));
+  const at = plotX(n, k), cross = plot.querySelector(".cross"), tip = plot.querySelector(".tip");
+  cross.setAttribute("x1", at); cross.setAttribute("x2", at); cross.setAttribute("visibility", "visible");
+  tip.innerHTML = `<b>${esc(shortDay(c.days[k]))}</b>${k ? ` ${signed((c.c[k] / c.c[k - 1] - 1) * 100)}` : ""}<br>Open ${fmtPx(c.o[k])} · Close ${fmtPx(c.c[k])}<br>High ${fmtPx(c.h[k])} · Low ${fmtPx(c.l[k])}<br>50-day ${fmtPx(c.e50[k])} · 200-day ${fmtPx(c.e200[k])}`;
+  tip.style.display = "block";
+  tip.style.left = (at * scale > box.width / 2 ? at * scale - tip.offsetWidth - 12 : at * scale + 12) + "px";
+});
+function ideaCard(i) {
+  const f = i.formation;
+  let chips = i.sectors.map((s) => `<span class="chip sec">${esc(s)}</span>`).join("");
+  if (i.new) chips += `<span class="chip call-buy">New today</span>`;
+  if (i.owned) chips += `<span class="chip fund">In your portfolio</span>`;
+  if (!i.above50) chips += `<span class="chip multi">Below its 50-day average</span>`;
+  if (i.earnings) chips += `<span class="chip">Earnings ${esc(shortDay(i.earnings))}${i.earnings_estimated ? " (est.)" : ""}</span>`;
+  return `<article class="card cat" style="--c:var(--c-ideas)">
+    <div class="chips">${chips}</div>
+    <div class="tick">${esc(i.ticker)}<span class="nm">${esc(i.name)}</span><span class="px">${idea$(i, i.close)}</span></div>
+    <div class="sig-meta"><b class="up">${signed(i.gain, 0)}</b> over the 12 months before last month · Top ${i.top}% for strength in your lists</div>
+    ${ideaChart(i)}
+    <p class="hint-line">${f ? `<span class="swatch" style="background:var(--${ZONE[f.kind]})"></span><b>${esc(f.name)}</b>, ${sessionsAgo(i)}. ${FORMATION[f.kind](f)}` : "No chart formation in the last three sessions."}
+      <br><span class="swatch" style="background:var(--stop)"></span><b>Idea is wrong below ${idea$(i, i.cancel)}</b>${i.cancel_is ? ` (its ${esc(i.cancel_is)})` : ""}.</p>
+  </article>`;
+}
+function ideasStrip() {
+  const fresh = newIdeas();
+  if (!fresh.length) return "";
+  return `<div class="ideas slim"><span><b>New buy ideas:</b> ${fresh.map((i) => `${esc(i.ticker)} (${esc(i.sectors[0])})`).join(", ")}</span><button class="btn" data-view="ideas">See the charts</button></div>`;
+}
+function renderIdeas() {
+  if (!ideas) { $("#content").innerHTML = `<div class="banner">Loading buy ideas…</div>`; loadIdeas(); return; }
+  const res = ideas.result, q = $("#search").value.trim().toLowerCase();
+  $("#meta-line").textContent = res ? `After the US close of ${shortDay(res.session)} · from ${res.checked} stocks in ${res.sectors} watchlists` : "Updated after every US market close";
+  let html = "";
+  if (ideas.busy) html += `<div class="note">Checking ${ideas.progress[0]} of ${ideas.progress[1]} tickers…</div>`;
+  if (ideas.error) html += `<div class="err" style="margin-bottom:12px">${esc(ideas.error)}</div>`;
+  if (!ideas.lists) {
+    html += `<div class="banner">Buy ideas come from your watchlists: one list per sector or theme works best.<br><br><button class="btn primary" id="sig-edit2">Add watchlists</button></div>`;
+  } else if (!res) {
+    html += `<div class="banner">${ideas.busy ? "Making the first list…" : `No list yet. It is made with the next watchlist scan.<br><br><button class="btn primary" id="sig-scan">Scan now</button>`}</div>`;
+  } else {
+    const list = res.ideas.filter((i) => !q || `${i.ticker} ${i.name} ${i.sectors.join(" ")}`.toLowerCase().includes(q));
+    html += `<section class="ideas"><h3>Buy ideas by sector</h3>
+      <p class="note">The strongest stock of each of your watchlists over the past year, at most ten. A place to start looking, not proof that it will keep rising: the test results are at the bottom. The list updates after every US close but is meant to be reviewed once a month, so there is no need to act on every change.</p>
+      ${list.map(ideaCard).join("") || `<p class="note">${q ? "Nothing matches your search." : "No stock passes today: none of your lists has one that rose over the past year and is above its 200-day average."}</p>`}</section>`;
+  }
+  html += `<p class="note"><b>How far to trust this.</b> Strong stocks did not reliably beat the rest. We tested this list, changed once a month, on 350 large US companies that were already well known in 2016. Over ten years it gained about 11% a year, against 13% for simply holding all of them and 14% for the S&amp;P 500. Grouping the same companies at random instead of by sector gave anything from 11% to 21%, so luck plays a big part. Its worst month was −22% and its deepest fall −32%. On stocks that are popular today the same test looks far better, mostly because we already know they won.</p>
+    <p class="note"><b>Chart formations are timing hints only.</b> In the same test, none of the five did clearly better over the next month than buying another of these stocks on the same day. "Idea is wrong below" is where the reason for the idea is gone. It is not a promise that you can sell there: prices can jump past it.</p>
+    <p class="note">Ideas only. Nothing here places trades. You decide every buy. Prices are from Yahoo Finance; your lists stay on this PC.</p>`;
+  $("#content").innerHTML = html;
+}
+
 // ---------- daily picks: projects, tools, sites, models and videos, with history
 const KINDS = { project: "Project", site: "Site", product: "New product", model: "AI model", app: "AI app", video: "Video" };
 const picksToday = () => (picks?.days || []).find((d) => d.date === picks.today)?.picks || [];
@@ -876,7 +1011,7 @@ document.addEventListener("click", async (ev) => {
   else if (t.id === "jumps-refresh") loadJumps(true);
   else if (t.id === "sig-scan") {
     try { sig = await api("/api/signals/scan", {}); } catch (e) { alertBar(e.message); }
-    render(); loadSignals();
+    render(); loadSignals(); loadIdeas();
   } else if (t.dataset.open !== undefined) {
     ev.preventDefault();
     api("/api/open", { url: t.getAttribute("href") }).catch(() => window.open(t.href, "_blank"));
@@ -967,6 +1102,8 @@ $("#set-reset").onclick = async () => { await api("/api/state", { action: "reset
   loadPortfolio(false);
   loadJumps(false);
   loadPicks();
+  loadIdeas();
+  setInterval(() => { if (!ideas?.busy) loadIdeas(); }, 5 * 60000);
   setInterval(() => { if (!picks?.busy) loadPicks(); }, 5 * 60000);   // a new day brings new picks
   setInterval(() => { if (!jumps?.busy) loadJumps(false); }, 5 * 60000);
   setInterval(() => { if (!folio?.busy) loadPortfolio(false); }, 10 * 60000);

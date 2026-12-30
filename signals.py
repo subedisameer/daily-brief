@@ -158,11 +158,12 @@ class Yahoo:
         j = self.get(f"{YF1}/v8/finance/chart/{sym}", range="2y", interval="1d")
         res = j["chart"]["result"][0]
         q = res["indicators"]["quote"][0]
+        adj = ((res["indicators"].get("adjclose") or [{}])[0] or {}).get("adjclose") or []  # dividends added back
         meta = res.get("meta", {})
         bars = []
         for i, ts in enumerate(res.get("timestamp") or []):
             bars.append(dict(t=datetime.fromtimestamp(ts, timezone.utc).date(), o=q["open"][i], h=q["high"][i],
-                             l=q["low"][i], c=q["close"][i], v=q["volume"][i]))
+                             l=q["low"][i], c=q["close"][i], v=q["volume"][i], a=adj[i] if i < len(adj) else None))
         # Yahoo sometimes leaves the latest daily bar empty; fill it from the live quote.
         # Before the market opens that quote is still yesterday's: then the empty bar is dropped below.
         quoted = meta.get("regularMarketTime")
@@ -359,7 +360,8 @@ def call(row: dict) -> str:
 # ----------------------------------------------------------------------------
 # Scan
 # ----------------------------------------------------------------------------
-def scan(lists: dict[str, list[str]], workers: int = 8, with_news: bool = True, progress=None) -> dict:
+def scan(lists: dict[str, list[str]], workers: int = 8, with_news: bool = True, progress=None, each=None) -> dict:
+    """`each(ticker, bars, meta)` gets every ticker's prices, for other pages that need them (buy_ideas.py)."""
     tick2lists: dict[str, list[str]] = {}
     for name, ts in lists.items():
         for t in ts:
@@ -379,6 +381,11 @@ def scan(lists: dict[str, list[str]], workers: int = 8, with_news: bool = True, 
             if row["type"] in ("EQUITY", "ETF"):
                 row.update(yh.events(sym))
             row["bucket"] = bucket(row, today)
+            if each:
+                try:
+                    each(sym, bars, meta)
+                except Exception as exc:  # never at the cost of the scan itself
+                    print(f"{sym}: {type(exc).__name__}: {exc}", file=sys.stderr)
             return row, None
         except Exception as exc:
             return None, f"{sym}: {type(exc).__name__}"
@@ -767,6 +774,7 @@ class SignalStore:
         self.progress = (0, 0)
         self.error = ""
         self.tried: datetime | None = None  # when the last scan started
+        self.each = None  # called with each ticker's prices during a scan, see scan()
         self.lists: dict[str, list[str]] = {}
         self.result: dict | None = None
         self.folio: dict | None = None      # last "My portfolio" check
@@ -803,7 +811,7 @@ class SignalStore:
 
         def go():
             try:
-                res = scan(self.lists, with_news=with_news, progress=lambda d, t: setattr(self, "progress", (d, t)))
+                res = scan(self.lists, with_news=with_news, progress=lambda d, t: setattr(self, "progress", (d, t)), each=self.each)
                 if not res["rows"]:  # keep the last good scan, and try again later
                     raise RuntimeError(NO_ANSWER)
                 self.result = res

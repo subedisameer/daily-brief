@@ -41,6 +41,7 @@ py -m venv .venv
 | `daily_brief.py` | Feed fetching, story matching and the PDF briefs |
 | `signals.py` | Watchlist signals, My portfolio news and Big jumps (25%+ green-candle alerts), from Yahoo Finance and Google News |
 | `portfolio_daily.py` | The daily analysis on My portfolio: short-term and long-term views, risks, what changed, the notification |
+| `buy_ideas.py` | Buy ideas: the strongest stock of each watchlist and the five chart formations |
 | `recommend.py` | Daily picks: finding, choosing and remembering projects, tools, sites and videos (`python -m unittest discover tests`) |
 | `winutil.py` | Placing and closing the app's own windows on Windows |
 | `storage.py` | Safe saving of the app's own files |

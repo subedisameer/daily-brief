@@ -43,6 +43,7 @@ There is no AI rewriting the news. Every headline and excerpt is the publisher's
 | **Daily picks** | Eight new projects, tools, sites, AI models and videos chosen for you every day, each with the reason it was picked. Vote *Useful* or *Not for me* and the next days follow your taste. Every past day is kept, and nothing is recommended twice. |
 | **My portfolio** | After every US market close, a short-term and a long-term view of each stock, fund and coin you own, the top 3 things to look at, the risks of the whole mix and what is coming up in the next two weeks, with one Windows notification a day. Plus only the news that matters: earnings, filings, analyst and management changes, deals, legal news and big moves. |
 | **Big jumps** | Every stock on Nasdaq, NYSE or NYSE American that is up 25% or more today on a green candle, with the headlines that explain the move. A Windows notification pops up for each new one, and a Telegram message if you set that up. |
+| **Buy ideas** | The strongest stock of each of your watchlists, with a six-month chart, any chart formation from the last three sessions highlighted in color, and the price below which the idea is wrong. |
 | **Watchlist signals** | Paste or import your watchlists and get EMA trend and timing signals, the latest headlines and upcoming earnings for every ticker, sorted into *entry*, *exit or trim*, *wait for earnings* and *watch*. It scans itself after every US market close and can send the result to your own Telegram bot. Free: no account, API key or AI. |
 | **Telegram bot** | Send `/brief` to the bot in a private chat or a group and get the headlines with links about a minute later. |
 | **PDF briefs** *(optional)* | Three printable PDFs (Technology; Business, Finance & Startups; Economy & World), built by GitHub Actions on demand. |
@@ -138,6 +139,13 @@ analyses every holding on that day's closing prices and shows one Windows notifi
 Tested on 99 well-known US stocks from 2018 to 2026, the trend light showed risk, not direction: a month later, stocks
 marked *Down* had done as well as those marked *Up*, but with deeper falls on the way. The same held for the exit signal
 on 2x and 3x funds. These are research opinions, not orders, and nothing here places trades.
+
+**Buy ideas.** Made from the same prices as the watchlist scan, after every US close. Only company shares count: funds,
+indexes and crypto are left out, and so is your *Portfolio* list as a sector. A stock is ranked by its gain over the 12 months
+before last month, and must be above its 200-day average. The strongest of each list is shown, up to ten. The five formations
+(pullback, bull flag, tight base, 52-week high, sharp dip) are timing hints. In ten years of prices for 350 large US companies
+that were well known in 2016, such a list gained about 11% a year against 13% for holding all of them, and no formation did
+clearly better than another of these stocks bought on the same day. So use it to decide what to look at first.
 
 **Big jumps.** While the US market is open (9:30 AM to 4 PM New York time, 8:15 PM to 2:45 AM in Nepal) the app
 checks Yahoo Finance's free screener every 15 minutes for stocks up 25% or more on the day, priced above $1, with at
