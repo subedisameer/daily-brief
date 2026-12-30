@@ -40,6 +40,7 @@ py -m venv .venv
 | `app.py`, `app_ui.html`, `widget.html` | Desktop app, local server and desktop widget |
 | `daily_brief.py` | Feed fetching, story matching and the PDF briefs |
 | `signals.py` | Watchlist signals, My portfolio news and Big jumps (25%+ green-candle alerts), from Yahoo Finance and Google News |
+| `recommend.py` | Daily picks: finding, choosing and remembering projects, tools, sites and videos (`python -m unittest discover tests`) |
 | `telegram_commands.py` | Builds and sends the Telegram replies |
 | `worker/` | Cloudflare Worker that receives Telegram commands |
 | `packaging/` | PyInstaller + Inno Setup build for the Windows installers |
