@@ -65,7 +65,8 @@ jobs:
             $ping = Invoke-RestMethod http://127.0.0.1:8799/api/ping
             $brief = Invoke-RestMethod http://127.0.0.1:8799/api/brief
             $picks = Invoke-RestMethod http://127.0.0.1:8799/api/picks
-            "${setup}: $($ping.app), sources $($brief.feeds_ok) of $($brief.feeds_total), top stories $($brief.top.Count), picks $(@($picks.days | ForEach-Object { $_.picks }).Count) $($picks.error)"
+            "${setup}: $($ping.app) $($ping.version), sources $($brief.feeds_ok) of $($brief.feeds_total), top stories $($brief.top.Count), picks $(@($picks.days | ForEach-Object { $_.picks }).Count) $($picks.error)"
+            if ($ping.version -ne "${{ steps.v.outputs.version }}") { throw "$setup shows the wrong version" }
             if ($ping.app -ne "daily-brief" -or -not $brief.top.Count) { throw "$setup did not start properly" }
             Invoke-RestMethod http://127.0.0.1:8799/api/quit -Method Post -Headers @{ "X-Daily-Brief" = "1" } -Body "{}" | Out-Null
             if (-not $app.WaitForExit(20000)) { throw "$setup did not stop" }

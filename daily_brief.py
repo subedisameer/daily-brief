@@ -185,6 +185,8 @@ def fetch_feed(feed: dict, since: datetime, max_items: int) -> tuple[list[Item],
             # News search feeds put the publisher at the end: "Headline - Reuters".
             title, publisher = title.rsplit(" - ", 1)
             source = publisher.strip() or name
+            if len(title.split()) < 4 or " + " in title:
+                continue  # a topic page ("Computing", "Israel + Middle East"), not a story
         summary = ""
         if feed.get("summary", True):
             summary = clean_text(entry.get("summary") or entry.get("description") or "")

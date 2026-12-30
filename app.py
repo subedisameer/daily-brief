@@ -49,6 +49,7 @@ sys.path.insert(0, str(HERE))
 from daily_brief import Item, cluster_items, fetch_feed, same_story, tokens  # noqa: E402
 import recommend  # noqa: E402
 import signals  # noqa: E402
+import winutil  # noqa: E402
 from storage import write_text  # noqa: E402
 
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) daily-brief-app/2.0"
@@ -56,6 +57,8 @@ OLLAMA = "http://127.0.0.1:11434"
 # For addresses on this PC only. Python would otherwise send even these through a Windows proxy when one is on.
 LOCAL = requests.Session()
 LOCAL.trust_env = False
+# Written into the installed app by packaging/build.ps1.
+VERSION = (HERE / "version.txt").read_text(encoding="utf-8").strip() if (HERE / "version.txt").exists() else "development copy"
 OFFLINE_RETRY = timedelta(minutes=2)
 # What "Restore defaults" in the Settings window resets. Watchlist, Telegram and alert settings have their own window.
 SETTINGS_WINDOW = ("interests", "muted", "hours", "refresh_minutes", "ai_model", "markets")
@@ -125,7 +128,7 @@ class Store:
                 s["hidden"] = [i for i in s["hidden"] if i not in ids]
             elif action == "save" and (body.get("story") or {}).get("id"):
                 st = body["story"]
-                s["saved"][st["id"]] = {k: st.get(k) for k in ("id", "title", "link", "source", "summary", "published", "tags")}
+                s["saved"][st["id"]] = {k: st.get(k) for k in ("id", "title", "link", "source", "summary", "published", "tags", "edition")}
             elif action == "unsave":
                 for i in ids:
                     s["saved"].pop(i, None)
@@ -590,7 +593,7 @@ def make_handler(brief: Brief, store: Store, port: int, on_quit, on_show=None, s
                     self._send(404, {"error": "not found"})
             elif url.path == "/api/ping":
                 heartbeat[0] = time.time()
-                self._send(200, {"ok": True, "app": "daily-brief"})
+                self._send(200, {"ok": True, "app": "daily-brief", "version": VERSION})
             elif url.path == "/api/brief":
                 self._send(200, brief.ranked())
             elif url.path == "/api/markets":
@@ -734,36 +737,28 @@ def close_windows(grace: float = 3) -> None:
             w.terminate()
 
 
-def screen_size() -> tuple[int, int]:
-    try:
-        import ctypes
-        u = ctypes.windll.user32
-        u.SetProcessDPIAware()
-        zoom = (u.GetDpiForSystem() or 96) / 96  # the browser counts in unzoomed pixels (150% display scaling: 1.5)
-        return int(u.GetSystemMetrics(0) / zoom), int(u.GetSystemMetrics(1) / zoom)
-    except Exception:
-        return 1920, 1080
+def window_profile(folder: Path, widget: bool) -> Path:
+    return folder / ("widget-window" if widget else "window")  # one each, so both keep their own size
 
 
 def open_window(url: str, folder: Path, widget: bool = False) -> subprocess.Popen | None:
     exe = find_app_browser()
-    if exe:
-        if widget:  # a small window in the top-right corner of the screen
-            w, h = WIDGET_SIZE
-            sw, _ = screen_size()
-            place = [f"--window-size={w},{h}", f"--window-position={max(0, sw - w - 24)},24"]
-            profile = folder / "widget-window"  # own profile, so it keeps its own size and place
-        else:
-            place, profile = ["--window-size=1320,880"], folder / "window"
-        # This window only ever shows the app's own page on this PC, so it runs without any proxy, extension
-        # (VPN extensions included) or account sync. Your normal browser windows and their settings are not touched.
-        proc = subprocess.Popen([exe, f"--app={url}", *place, f"--user-data-dir={profile}", "--no-first-run",
-                                 "--no-default-browser-check", "--no-proxy-server", "--disable-extensions", "--disable-sync",
-                                 "--hide-crash-restore-bubble"])
-        windows.append(proc)
-        return proc
-    webbrowser.open(url)
-    return None
+    if not exe:
+        webbrowser.open(url)
+        return None
+    profile = window_profile(folder, widget)
+    if winutil.bring_to_front(profile):
+        return None
+    size = WIDGET_SIZE if widget else (1320, 880)
+    # This window only ever shows the app's own page on this PC, so it runs without any proxy, extension
+    # (VPN extensions included) or account sync. Your normal browser windows and their settings are not touched.
+    proc = subprocess.Popen([exe, f"--app={url}", f"--window-size={size[0]},{size[1]}", f"--user-data-dir={profile}",
+                             "--no-first-run", "--no-default-browser-check", "--no-proxy-server", "--disable-extensions",
+                             "--disable-sync", "--hide-crash-restore-bubble"])
+    windows.append(proc)
+    if widget:  # a small window in the top-right corner of the main screen
+        threading.Thread(target=winutil.place_in_corner, args=(profile, WIDGET_SIZE), daemon=True).start()
+    return proc
 
 
 def already_running(port: int) -> bool:
@@ -870,6 +865,9 @@ def main(argv: list[str] | None = None) -> int:
     threading.Thread(target=server.serve_forever, daemon=True).start()
     print(f"Daily Brief running at {url}  (close the window or press Ctrl+C to stop)")
 
+    if not args.no_window:
+        for widget in (False, True):  # windows left over from a copy that was stopped, for example by an update
+            winutil.close(window_profile(folder, widget))
     proc = None if args.no_window else open_window(url, folder, widget=args.widget)
     try:
         if proc is not None:

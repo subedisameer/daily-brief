@@ -41,6 +41,7 @@ py -m venv .venv
 | `daily_brief.py` | Feed fetching, story matching and the PDF briefs |
 | `signals.py` | Watchlist signals, My portfolio news and Big jumps (25%+ green-candle alerts), from Yahoo Finance and Google News |
 | `recommend.py` | Daily picks: finding, choosing and remembering projects, tools, sites and videos (`python -m unittest discover tests`) |
+| `winutil.py` | Placing and closing the app's own windows on Windows |
 | `storage.py` | Safe saving of the app's own files |
 | `tests/` | Tests, also run on Windows for every pull request: `python -m unittest discover tests` |
 | `telegram_commands.py` | Builds and sends the Telegram replies |

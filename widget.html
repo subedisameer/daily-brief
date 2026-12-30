@@ -9,10 +9,11 @@
   :root {
     --bg: #0d1726; --panel: rgba(255,255,255,.04); --ink: #e8edf4; --muted: #93a1b5; --line: rgba(255,255,255,.08);
     --accent: #ffbe28; --blue: #6fa8ff; --up: #4cc27f; --down: #ff7b72;
+    --c-top: #f5b942; --c-tech: #6fa8ff; --c-business: #fb923c; --c-economy: #f472b6;
   }
   @media (prefers-color-scheme: light) {
     :root { --bg: #f5f7fb; --panel: #ffffff; --ink: #142033; --muted: #5d6b80; --line: #e3e8f0;
-            --accent: #c98a00; --blue: #1f5fbf; --up: #137a3f; --down: #b3261e; }
+            --accent: #c98a00; --blue: #1f5fbf; --up: #137a3f; --down: #b3261e; --c-top: #a86200; --c-tech: #1d5fbf; --c-business: #c2410c; --c-economy: #b0266b; }
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
@@ -33,11 +34,13 @@
   .mk b { font-weight: 600; } .up { color: var(--up); } .down { color: var(--down); }
   .tabs { display: flex; gap: 4px; padding: 0 14px 6px; }
   .tab { border: 0; background: none; color: var(--muted); padding: 4px 8px; border-radius: 6px; cursor: pointer; font: inherit; }
-  .tab.on { background: var(--panel); color: var(--ink); font-weight: 600; }
+  .tab { --c: var(--accent); white-space: nowrap; }
+  .tab::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 3px; background: var(--c); margin-right: 5px; }
+  .tab.on { background: var(--panel); color: var(--c); font-weight: 600; }
   main { flex: 1; overflow-y: auto; padding: 0 10px 10px; }
   .st { display: flex; gap: 10px; padding: 9px 6px; border-bottom: 1px solid var(--line); cursor: pointer; border-radius: 8px; }
   .st:hover { background: var(--panel); }
-  .n { flex: none; width: 20px; height: 20px; border-radius: 6px; background: var(--panel); color: var(--accent);
+  .n { flex: none; width: 20px; height: 20px; border-radius: 6px; background: color-mix(in srgb, var(--c, var(--accent)) 18%, transparent); color: var(--c, var(--accent));
        font-weight: 700; font-size: 11px; display: grid; place-items: center; margin-top: 1px; }
   .st .h { font-weight: 600; }
   .st .m { color: var(--muted); font-size: 11.5px; margin-top: 2px; }
@@ -65,12 +68,14 @@ const H = { "Content-Type": "application/json", "X-Daily-Brief": "1" };
 const post = (path, body) => fetch(path, { method: "POST", headers: H, body: JSON.stringify(body || {}) });
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 let data = null, tab = "top";
+// the same category colors as the app
+const catColor = (id) => { const m = /^(top|tech|business|econom)/.exec(id || ""); return m ? `var(--c-${m[1] === "econom" ? "economy" : m[1]})` : "var(--accent)"; };
 
 function tabs() {
-  const t = [["top", "★ Top"]];
+  const t = [["top", "Top"]];
   if (data && !data.empty) for (const e of data.editions) t.push([e.id, e.title.replace(/ Brief$/, "").split(/[,&]/)[0].trim()]);
   document.getElementById("tabs").innerHTML = t.map(([id, label]) =>
-    `<button class="tab ${id === tab ? "on" : ""}" data-id="${id}">${esc(label)}</button>`).join("");
+    `<button class="tab ${id === tab ? "on" : ""}" style="--c:${catColor(id)}" data-id="${id}">${esc(label)}</button>`).join("");
 }
 
 function stories() {
@@ -86,7 +91,7 @@ function render() {
   const st = stories();
   if (!st.length) { list.innerHTML = `<div class="empty">${data && data.busy ? "Fetching the news…" : "Nothing yet."}</div>`; return; }
   list.innerHTML = st.map((s, i) => `
-    <div class="st" data-link="${esc(s.link)}" title="${esc(s.summary || s.title)}">
+    <div class="st" style="--c:${catColor(s.edition)}" data-link="${esc(s.link)}" title="${esc(s.summary || s.title)}">
       <div class="n">${i + 1}</div>
       <div><div class="h">${esc(s.title)}</div>
       <div class="m">${esc(s.outlets > 1 ? s.outlets + " outlets" : s.source)}${s.tags && s.tags.length ? ' · <span class="tag">' + esc(s.tags.slice(0, 2).join(", ")) + "</span>" : ""}</div></div>
