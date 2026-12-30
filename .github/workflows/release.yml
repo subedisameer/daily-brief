@@ -10,6 +10,10 @@ on:
       version:
         description: "Version, e.g. 1.2.0"
         required: true
+      publish:
+        description: "Publish it on the releases page (off: only build the installers, to test them)"
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -45,7 +49,38 @@ jobs:
         shell: pwsh
         run: ./packaging/build.ps1 -Version "${{ steps.v.outputs.version }}"
 
+      - name: Install it and check that it starts, stops and leaves the proxy settings alone
+        shell: pwsh
+        run: |
+          $key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings"
+          function Snapshot { (Get-ItemProperty $key | Select-Object ProxyEnable, ProxyServer, ProxyOverride, AutoConfigURL | ConvertTo-Json) + (netsh winhttp show proxy | Out-String) }
+          $before = Snapshot
+          foreach ($setup in "DailyBrief-Setup", "DailyBrief-Setup-with-Widget") {
+            Start-Process "dist\installers\$setup.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait
+            $exe = "$env:LOCALAPPDATA\Programs\DailyBrief\DailyBrief.exe"
+            $args2 = @("--port", "8799", "--data", "$env:RUNNER_TEMP\data")
+            if ($setup -like "*Widget") { $args2 += "--widget" }
+            $app = Start-Process $exe -ArgumentList $args2 -PassThru
+            Start-Sleep 45
+            $ping = Invoke-RestMethod http://127.0.0.1:8799/api/ping
+            $brief = Invoke-RestMethod http://127.0.0.1:8799/api/brief
+            $picks = Invoke-RestMethod http://127.0.0.1:8799/api/picks
+            "${setup}: $($ping.app), sources $($brief.feeds_ok) of $($brief.feeds_total), top stories $($brief.top.Count), picks $(@($picks.days | ForEach-Object { $_.picks }).Count) $($picks.error)"
+            if ($ping.app -ne "daily-brief" -or -not $brief.top.Count) { throw "$setup did not start properly" }
+            Invoke-RestMethod http://127.0.0.1:8799/api/quit -Method Post -Headers @{ "X-Daily-Brief" = "1" } -Body "{}" | Out-Null
+            if (-not $app.WaitForExit(20000)) { throw "$setup did not stop" }
+          }
+          if ((Snapshot) -ne $before) { throw "The proxy settings changed" }
+          "Proxy settings unchanged."
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installers
+          path: dist/installers/*.exe
+          retention-days: 7
+
       - name: Publish the release
+        if: github.event_name == 'push' || inputs.publish
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.v.outputs.version }}
