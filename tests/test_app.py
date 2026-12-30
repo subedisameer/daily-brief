@@ -22,6 +22,7 @@ import app  # noqa: E402
 import daily_brief  # noqa: E402
 import signals  # noqa: E402
 import storage  # noqa: E402
+import winutil  # noqa: E402
 
 NOW = datetime.now(timezone.utc)
 
@@ -255,6 +256,34 @@ class Quitting(unittest.TestCase):
             t.join(10)
         self.assertFalse(t.is_alive())
         self.assertIsNotNone(app.windows.pop().wait(5))
+
+
+class Windows(unittest.TestCase):
+    def test_corner_stays_on_the_main_screen(self):
+        main = (0, 0, 2880, 1700)  # a 200% laptop screen with a second screen to its right
+        x, y, wide, high = winutil.corner(main, 2, (380, 600))
+        self.assertEqual((x, y, wide, high), (2880 - 760 - 48, 48, 760, 1200))
+        x, y, wide, high = winutil.corner((0, 0, 1024, 500), 1.5, (380, 600))  # a low screen
+        self.assertLessEqual(y + high, 500)
+
+    @unittest.skipUnless(winutil.ON_WINDOWS and app.find_app_browser(), "needs Windows with Edge or Chrome")
+    def test_real_widget_window(self):
+        d = folder()
+        profile = app.window_profile(d, True)
+        self.addCleanup(winutil.close, profile)
+        self.assertIsNotNone(app.open_window("data:text/html,<title>Widget test</title>hello", d, widget=True))
+        self.assertTrue(winutil.place_in_corner(profile, app.WIDGET_SIZE))
+        found = winutil.windows_of(profile)
+        self.assertEqual(len(found), 1)
+        left, top, right, bottom = winutil.rect(found[0])
+        area = winutil.main_area()
+        print("widget", (left, top, right, bottom), "main screen", area)
+        self.assertTrue(area[0] <= left < right <= area[2] and area[1] <= top < bottom <= area[3])
+        self.assertGreater(left, (area[0] + area[2]) / 2)
+        self.assertIsNone(app.open_window("data:text/html,again", d, widget=True))  # shows the open one instead
+        self.assertEqual(len(winutil.windows_of(profile)), 1)
+        winutil.close(profile, wait=10)
+        self.assertEqual(winutil.windows_of(profile), [])
 
 
 class Numbers(unittest.TestCase):

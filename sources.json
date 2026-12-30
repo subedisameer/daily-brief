@@ -15,7 +15,9 @@
           "feeds": [
             {
               "name": "VentureBeat AI",
-              "url": "https://venturebeat.com/category/ai/feed/"
+              "url": "https://news.google.com/rss/search?hl=en-US&gl=US&ceid=US:en&q=site%3Aventurebeat.com+when%3A1d",
+              "split_source": true,
+              "summary": false
             },
             {
               "name": "The Verge AI",
@@ -133,7 +135,9 @@
             },
             {
               "name": "The Guardian Technology",
-              "url": "https://www.theguardian.com/technology/rss"
+              "url": "https://news.google.com/rss/search?hl=en-US&gl=US&ceid=US:en&q=site%3Atheguardian.com%2Ftechnology+when%3A1d",
+              "split_source": true,
+              "summary": false
             }
           ]
         }
@@ -154,7 +158,9 @@
             },
             {
               "name": "The Guardian Business",
-              "url": "https://www.theguardian.com/business/rss"
+              "url": "https://news.google.com/rss/search?hl=en-US&gl=US&ceid=US:en&q=site%3Atheguardian.com%2Fbusiness+when%3A1d",
+              "split_source": true,
+              "summary": false
             },
             {
               "name": "NPR Business",
@@ -174,7 +180,9 @@
             },
             {
               "name": "Yahoo Finance",
-              "url": "https://finance.yahoo.com/news/rssindex"
+              "url": "https://news.google.com/rss/search?hl=en-US&gl=US&ceid=US:en&q=site%3Afinance.yahoo.com+when%3A1d",
+              "split_source": true,
+              "summary": false
             }
           ]
         },
@@ -220,7 +228,9 @@
           "feeds": [
             {
               "name": "The Guardian Economics",
-              "url": "https://www.theguardian.com/business/economics/rss"
+              "url": "https://news.google.com/rss/search?hl=en-US&gl=US&ceid=US:en&q=site%3Atheguardian.com+%28intitle%3Aeconomy+OR+intitle%3Ainflation+OR+intitle%3Arates+OR+intitle%3Agrowth%29+when%3A1d",
+              "split_source": true,
+              "summary": false
             },
             {
               "name": "NPR Economy",
@@ -315,7 +325,9 @@
             },
             {
               "name": "The Guardian World",
-              "url": "https://www.theguardian.com/world/rss",
+              "url": "https://news.google.com/rss/search?hl=en-US&gl=US&ceid=US:en&q=site%3Atheguardian.com%2Fworld+when%3A1d",
+              "split_source": true,
+              "summary": false,
               "max_items": 6
             },
             {

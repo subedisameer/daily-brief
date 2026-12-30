@@ -11,9 +11,12 @@ $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
 Write-Host "1/3  Freezing the app with PyInstaller..."
+New-Item -ItemType Directory -Force build | Out-Null
+Set-Content -Path "build\version.txt" -Value $Version -Encoding ascii
 & $Python -m PyInstaller --noconfirm --clean --windowed --name DailyBrief `
     --icon "$root\icon.ico" `
     --add-data "$root\app_ui.html;." --add-data "$root\widget.html;." `
+    --add-data "$root\build\version.txt;." `
     --add-data "$root\sources.json;." --add-data "$root\app_settings.json;." `
     --add-data "$root\icon.ico;." --add-data "$root\assets\icon.png;assets" `
     --distpath dist --workpath build\pyinstaller --specpath build `

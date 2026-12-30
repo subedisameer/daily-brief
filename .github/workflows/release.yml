@@ -11,7 +11,7 @@ on:
         description: "Version, e.g. 1.2.0"
         required: true
       publish:
-        description: "Publish it on the releases page (off: only build the installers, to test them)"
+        description: "Publish it on the releases page (off: keep it as a draft that only you can see)"
         type: boolean
         default: true
 
@@ -65,7 +65,8 @@ jobs:
             $ping = Invoke-RestMethod http://127.0.0.1:8799/api/ping
             $brief = Invoke-RestMethod http://127.0.0.1:8799/api/brief
             $picks = Invoke-RestMethod http://127.0.0.1:8799/api/picks
-            "${setup}: $($ping.app), sources $($brief.feeds_ok) of $($brief.feeds_total), top stories $($brief.top.Count), picks $(@($picks.days | ForEach-Object { $_.picks }).Count) $($picks.error)"
+            "${setup}: $($ping.app) $($ping.version), sources $($brief.feeds_ok) of $($brief.feeds_total), top stories $($brief.top.Count), picks $(@($picks.days | ForEach-Object { $_.picks }).Count) $($picks.error)"
+            if ($ping.version -ne "${{ steps.v.outputs.version }}") { throw "$setup shows the wrong version" }
             if ($ping.app -ne "daily-brief" -or -not $brief.top.Count) { throw "$setup did not start properly" }
             Invoke-RestMethod http://127.0.0.1:8799/api/quit -Method Post -Headers @{ "X-Daily-Brief" = "1" } -Body "{}" | Out-Null
             if (-not $app.WaitForExit(20000)) { throw "$setup did not stop" }
@@ -73,16 +74,33 @@ jobs:
           if ((Snapshot) -ne $before) { throw "The proxy settings changed" }
           "Proxy settings unchanged."
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: installers
-          path: dist/installers/*.exe
-          retention-days: 7
+      - name: Update from version 1.0.0 while its widget is open
+        shell: pwsh
+        run: |
+          $exe = "$env:LOCALAPPDATA\Programs\DailyBrief\DailyBrief.exe"
+          $head = @{ "X-Daily-Brief" = "1" }
+          Start-Process "$env:LOCALAPPDATA\Programs\DailyBrief\unins000.exe" -ArgumentList "/VERYSILENT" -Wait
+          Invoke-WebRequest "https://github.com/${{ github.repository }}/releases/download/v1.0.0/DailyBrief-Setup-with-Widget.exe" -OutFile old.exe
+          Start-Process .\old.exe -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait
+          Start-Process $exe -ArgumentList "--widget"
+          Start-Sleep 20
+          $old = Invoke-RestMethod http://127.0.0.1:8765/api/ping
+          Invoke-RestMethod http://127.0.0.1:8765/api/state -Method Post -Headers $head -Body '{"action":"save","story":{"id":"keepme","title":"Saved in 1.0.0","link":"https://example.com"}}' | Out-Null
+          Start-Process "dist\installers\DailyBrief-Setup-with-Widget.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait
+          Start-Process $exe -ArgumentList "--widget"
+          Start-Sleep 20
+          $new = Invoke-RestMethod http://127.0.0.1:8765/api/ping
+          $saved = (Get-Content "$env:APPDATA\DailyBrief\state.json" -Raw | ConvertFrom-Json).saved.keepme.title
+          $widgets = @(Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -match "widget-window" -and $_.CommandLine -notmatch "--type=" })
+          $apps = @(Get-NetTCPConnection -LocalPort 8765 -State Listen)
+          "Before: $($old.app) '$($old.version)'. After: '$($new.version)'. Saved story: '$saved'. Widgets: $($widgets.Count), with the new settings: $(@($widgets | Where-Object { $_.CommandLine -match '--no-proxy-server' }).Count). Listening: $($apps.Count)"
+          if ($new.version -ne "${{ steps.v.outputs.version }}" -or $saved -ne "Saved in 1.0.0" -or $widgets.Count -ne 1 -or $widgets[0].CommandLine -notmatch "--no-proxy-server" -or $apps.Count -ne 1) { throw "The update did not go well" }
 
       - name: Publish the release
-        if: github.event_name == 'push' || inputs.publish
         uses: softprops/action-gh-release@v2
         with:
+          draft: ${{ github.event_name != 'push' && !inputs.publish }}
+          target_commitish: ${{ github.sha }}
           tag_name: v${{ steps.v.outputs.version }}
           name: Daily Brief ${{ steps.v.outputs.version }}
           generate_release_notes: true
