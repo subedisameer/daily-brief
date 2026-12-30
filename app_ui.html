@@ -131,6 +131,26 @@
   .why { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
   .why b { color: var(--ink); font-weight: 600; }
 
+  /* My portfolio */
+  .big { font-size: 26px; font-weight: 650; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+  .views { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 22px; margin-top: 8px; }
+  .views > div { min-width: 0; }
+  .views .lbl { font-size: 12px; color: var(--faint); margin-right: 6px; }
+  .views p { margin: 4px 0 0; font-size: 13.5px; color: var(--muted); }
+  @media (max-width: 760px) { .views { grid-template-columns: 1fr; } }
+  details.why-list { margin-top: 6px; font-size: 13px; color: var(--muted); }
+  details.why-list summary { cursor: pointer; color: var(--faint); }
+  .checks { list-style: none; margin: 4px 0 0; padding: 0; }
+  .checks li { margin: 2px 0; }
+  .checks .mark { display: inline-block; width: 34px; font-size: 12px; font-weight: 600; color: var(--faint); }
+  .top3 { margin: 0; padding: 0; list-style: none; }
+  .top3 li { padding: 8px 0; border-top: 1px solid var(--line); font-size: 14.5px; }
+  .top3 li:first-child { border-top: 0; padding-top: 0; }
+  .top3 a { color: var(--ink); }
+  .facts { display: flex; flex-wrap: wrap; gap: 8px 26px; margin-bottom: 6px; }
+  .facts .n { font-size: 12px; color: var(--muted); } .facts .v { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .plain { margin: 6px 0 0; padding-left: 18px; font-size: 14px; } .plain li { margin: 3px 0; }
+
   /* Settings */
   dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--ink); width: min(760px, 92vw); padding: 0; }
   dialog::backdrop { background: rgba(10, 14, 20, .45); }
@@ -211,6 +231,19 @@
   </form>
 </dialog>
 
+<dialog id="pos-dlg">
+  <form method="dialog" class="dlg" id="pos-form">
+    <h3>Position sizes</h3>
+    <div class="hint">Optional. With them the app can show your account value, gain, and how much rides on each holding. They stay on this PC (in %APPDATA%\DailyBrief) and are never sent anywhere.</div>
+    <label>One holding per line <span class="hint">Ticker, number of shares, and the average price you paid if you want to see your gain. Add <code>CASH 1500</code> for the cash in the account.</span></label>
+    <textarea id="pos-text" spellcheck="false" style="min-height:220px" placeholder="AAPL 10 @ 182.50&#10;VOO 4.25 @ 470&#10;CASH 1500"></textarea>
+    <div class="err" id="pos-err"></div>
+    <div class="foot"><span></span>
+      <span><button class="btn" value="cancel">Cancel</button> <button class="btn primary" value="save">Save</button></span>
+    </div>
+  </form>
+</dialog>
+
 <script>
 "use strict";
 const $ = (s) => document.querySelector(s);
@@ -220,7 +253,7 @@ const safeUrl = (u) => /^https?:\/\//i.test(u || "") ? u : "#";
 let lost = false;   // the app didn't answer the last time we asked for the news
 let data = null, view = localStorage.getItem("view") || "top", ai = { available: false, models: [] };
 let readSet = new Set(), savedMap = new Map(), aiText = null, aiStories = [], aiBusy = false;
-let sig = null, sigList = localStorage.getItem("sigList") || "", sigAll = false, folio = null, jumps = null, picks = null, picksTab = "today";
+let sig = null, sigList = localStorage.getItem("sigList") || "", sigAll = false, folio = null, daily = null, jumps = null, picks = null, picksTab = "today";
 $("#hide-read").checked = localStorage.getItem("hideRead") === "1";
 
 async function api(path, body) {
@@ -498,6 +531,8 @@ $("#sig-tg-test").onclick = async () => {
 document.addEventListener("change", (e) => {
   if (e.target.id === "jumps-notify") {
     api("/api/state", { action: "settings", settings: { jumps_notify: e.target.checked } }).then(() => loadJumps(false));
+  } else if (e.target.id === "folio-notify") {
+    api("/api/state", { action: "settings", settings: { portfolio_notify: e.target.checked } }).then(() => loadDaily(false));
   } else if (e.target.id === "folio-list") {
     api("/api/state", { action: "settings", settings: { portfolio_list: e.target.value } }).then(() => loadPortfolio(true));
   } else if (e.target.id === "sig-filter") { sigList = e.target.value; localStorage.setItem("sigList", sigList); render(); }
@@ -514,43 +549,137 @@ async function loadPortfolio(refresh) {
   try { folio = await api("/api/portfolio" + (refresh ? "?refresh=1" : "")); } catch { return; }
   if (view === "portfolio") render(); else renderNav();
   if (folio.busy) setTimeout(() => loadPortfolio(false), 2500);
+  else { loadDaily(analyseAgain); analyseAgain = false; }   // the analysis uses the fresh headlines
 }
-function folioCard(r) {
-  if (r.error) return `<div class="more-item"><b>${esc(r.ticker)}</b><span class="src">no data (${esc(r.error)})</span></div>`;
-  const ch = r.change >= 0 ? "up" : "down";
-  let chips = r.big_move ? `<span class="chip call-${r.change >= 0 ? "buy" : "trim"}">Big move ${r.change >= 0 ? "+" : ""}${r.change.toFixed(1)}%</span>` : "";
-  if (r.leverage > 1) chips += `<span class="chip sec">${r.leverage}x ${esc(r.underlying || "fund")}</span>`;
-  if (r.trend) chips += `<span class="chip">Trend: ${esc(r.trend)}</span>`;
-  if (r.earnings_in != null && r.earnings_in >= 0) chips += `<span class="chip ${r.earnings_in <= 14 ? "multi" : ""}">Earnings ${esc(r.earnings)} (${r.earnings_in}d${r.earnings_estimated ? ", est." : ""})</span>`;
-  if (r.target_upside != null) chips += `<span class="chip">Analyst target ${r.target_upside > 0 ? "+" : ""}${r.target_upside}%</span>`;
-  const news = (r.news || []).map((n) => `<li><span class="chip multi">${esc(n.why)}</span>${n.tone ? `<span class="chip ${n.tone}">${n.tone}</span>` : ""}<a href="${esc(safeUrl(n.link))}" data-ext="1">${esc(n.title)}</a><span class="src" style="color:var(--faint);white-space:nowrap">${esc(n.source)} · ${ago(n.published)}</span></li>`).join("");
+let analyseAgain = false;
+async function loadDaily(refresh) {
+  try { daily = await api("/api/portfolio/daily" + (refresh ? "?refresh=1" : "")); } catch { return; }
+  if (view === "portfolio") render(); else renderNav();
+  if (daily.busy) setTimeout(() => loadDaily(false), 2500);
+}
+const signed = (v, d = 1) => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(d) + "%";
+const money = (v) => (v < 0 ? "−" : "") + "$" + Math.abs(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const plusMoney = (v) => (v > 0 ? "+" : "") + money(v);
+const upDown = (v) => v > 0 ? "up" : v < 0 ? "down" : "";
+const shortDay = (iso) => new Date(iso + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+const openWhy = new Set();   // "Why" lists you opened stay open when the page refreshes
+document.addEventListener("toggle", (e) => { const id = e.target.dataset?.why; if (id) e.target.open ? openWhy.add(id) : openWhy.delete(id); }, true);
+const whyList = (id, label, inner) => `<details class="why-list" data-why="${esc(id)}" ${openWhy.has(id) ? "open" : ""}><summary>${label}</summary>${inner}</details>`;
+const checksHtml = (list) => `<ul class="checks">${list.map((c) => `<li><span class="mark ${c.ok === true ? "up" : c.ok === false ? "down" : ""}">${c.ok === true ? "Yes" : c.ok === false ? "No" : "Info"}</span>${esc(c.text)}</li>`).join("")}</ul>`;
+const LIGHT = { Up: "call-buy", Down: "call-trim", Keep: "call-buy", "Exit signal": "call-trim", "Consider exiting": "call-trim", "Add on weakness": "call-buy" };
+const light = (v, of) => `<span class="chip ${LIGHT[v] || "call-hold"}">${of ? esc(of) + ": " : ""}${esc(v)}</span>`;
+
+function viewsHtml(d) {
+  const s = d.short, l = d.long;
+  const rsi = s.note ? ` RSI ${Math.round(s.rsi)}, ${s.note}.` : "";
+  const level = s.level != null ? `Key level: ${fmtPx(s.level)} (its ${esc(s.level_name)} average).${rsi}` : "Needs about three months of prices.";
+  const drift = d.drift ? `<p>Past ${Math.round(d.drift.days / 30.4)} months: this fund ${signed(d.drift.fund, 0)}, ${esc(d.tracks)} ${signed(d.drift.under, 0)}.</p>` : "";
+  const checks = `<div class="lbl" style="margin-top:4px">Short term</div>${checksHtml(s.checks)}${l.checks.length ? `<div class="lbl" style="margin-top:6px">Long term${d.tracks ? `, for ${esc(d.tracks)}` : ""}</div>${checksHtml(l.checks)}` : ""}`;
+  return `<div class="views">
+    <div><span class="lbl">Days to weeks</span>${light(s.view)}${s.action ? " " + light(s.action) : ""}<p>${level}</p></div>
+    <div><span class="lbl">2 to 5 years</span>${l.view ? light(l.view, d.tracks) : ""}<p>${esc(l.why)}</p>${drift}</div>
+  </div>${s.checks.length ? whyList("c-" + d.ticker, "Show the checks", checks) : ""}`;
+}
+function folioCard(t, r, d) {
+  const bad = r?.error && (!d || d.error);
+  if (bad || (!r && !d)) return `<div class="card"><b>${esc(t)}</b> <span class="sig-meta">No data from Yahoo Finance (${esc(r?.error || "not checked yet")}).</span></div>`;
+  if (r?.error) r = null;
+  if (d?.error) d = null;
+  const price = r?.price ?? d.close, change = r?.change ?? d.day ?? 0;
+  const eIn = d?.earnings_in ?? r?.earnings_in, eDay = d?.earnings ?? r?.earnings, eEst = d?.earnings_estimated ?? r?.earnings_estimated;
+  let chips = r?.big_move ? `<span class="chip call-${change >= 0 ? "buy" : "trim"}">Big move ${signed(change)}</span>` : "";
+  const factor = d ? d.factor : r.leverage;
+  if (factor !== 1) chips += `<span class="chip sec">${factor < 0 ? "Bets against" : factor + "x"} ${esc(d?.tracks || r?.underlying || "fund")}${factor < -1 ? ` (${-factor}x)` : ""}</span>`;
+  if (d?.weight != null && daily.result.total.basis === "value") chips += `<span class="chip">${d.weight.toFixed(0)}% of account</span>`;
+  if (d?.gain_pct != null) chips += `<span class="chip ${d.gain_pct >= 0 ? "good" : "bad"}">${signed(d.gain_pct, 0)} since you bought</span>`;
+  if (eIn != null && eIn >= 0) chips += `<span class="chip ${eIn <= 14 ? "multi" : ""}">Earnings ${esc(shortDay(eDay))}${eEst ? " (est.)" : ""}</span>`;
+  const news = (r?.news || []).map((n) => `<li><span class="chip multi">${esc(n.why)}</span>${n.tone ? `<span class="chip ${n.tone}">${n.tone}</span>` : ""}<a href="${esc(safeUrl(n.link))}" data-ext="1">${esc(n.title)}</a><span class="src" style="color:var(--faint);white-space:nowrap">${esc(n.source)} · ${ago(n.published)}</span></li>`).join("");
   return `<article class="card">
-    <div class="chips">${chips}</div>
-    <div class="tick">${esc(r.ticker)}<span class="nm">${esc(r.name)}${r.underlying_name ? ` · tracks ${esc(r.underlying_name)}` : ""}</span><span class="px">${fmtPx(r.price)} <span class="${ch}">${r.change >= 0 ? "▲" : "▼"} ${Math.abs(r.change).toFixed(2)}%</span></span></div>
-    ${r.signals?.length ? `<div class="sig-meta">${esc(r.signals[0])}${r.line ? ` · line ${fmtPx(r.line)}` : ""}</div>` : ""}
+    ${chips ? `<div class="chips">${chips}</div>` : ""}
+    <div class="tick">${esc(t)}<span class="nm">${esc(d?.name || r?.name || "")}</span><span class="px">${fmtPx(price)} <span class="${change >= 0 ? "up" : "down"}">${change >= 0 ? "▲" : "▼"} ${Math.abs(change).toFixed(2)}%</span></span></div>
+    ${d ? viewsHtml(d) : ""}
     ${news ? `<ul class="sig-news">${news}</ul>` : ""}
   </article>`;
 }
+function attentionItem(a) {
+  const link = a.headline ? ` <a href="${esc(safeUrl(a.link))}" data-ext="1">${esc(a.headline)}</a> <span class="src" style="color:var(--faint)">${esc(a.source || "")}</span>` : "";
+  return `<li><b class="${a.tone === "good" ? "up" : a.tone === "bad" ? "down" : ""}">${esc(a.ticker)}</b> ${esc(a.text)}${link}</li>`;
+}
+function dailyHead(res) {
+  const t = res.total, vs = t.market_day != null ? ` · S&amp;P 500 ${signed(t.market_day)}` : "";
+  let h = "";
+  if (t.basis === "value") {
+    h = `<div class="big">${money(t.value)}</div><div>${t.day != null ? `<span class="${upDown(t.day)}">${plusMoney(t.day_money)} (${signed(t.day)})</span> on the day${vs}` : ""}
+      ${t.gain != null ? ` · <span class="${upDown(t.gain)}">${plusMoney(t.gain)} (${signed(t.gain_pct)})</span> since you bought${t.costed < t.count ? ` (${t.costed} of ${t.count} holdings have a cost)` : ""}` : ""}</div>`;
+    if (t.unsized.length) h += `<div class="note" style="margin:4px 0 0">Not in these totals: ${esc(t.unsized.join(", "))} (no size, no price, or not in US dollars).</div>`;
+  } else if (t.day != null) {
+    h = `<div class="big ${upDown(t.day)}">${signed(t.day)}</div><div>on the day, counting each holding the same${vs}</div>
+      <div class="note" style="margin:4px 0 0">Add your position sizes to see your account value, gain and real weights.</div>`;
+  }
+  return h + `<div class="note" style="margin:6px 0 0">${esc(res.market)}</div>`;
+}
+function healthHtml(res) {
+  const t = res.total, k = t.risk, facts = [];
+  const fact = (n, v) => facts.push(`<div><div class="n">${n}</div><div class="v">${v}</div></div>`);
+  if (t.basis === "value") {
+    fact("In 2x, 3x and inverse funds", t.geared.toFixed(0) + "%");
+    fact("Largest holding", `${esc(t.largest.ticker)} ${t.largest.weight.toFixed(0)}%`);
+    fact("Cash", t.cash != null ? `${money(t.cash)} (${t.cash_pct.toFixed(0)}%)` : "not entered");
+  }
+  if (k) {
+    fact("Moves vs S&amp;P 500", k.beta.toFixed(1) + "x");
+    fact("Deepest fall, past year", signed(k.drop, 0));
+    fact("Worst day, past year", `${signed(k.worst_day)} on ${esc(shortDay(k.worst_date))}`);
+  }
+  if (!facts.length && !res.notes.length) return "";
+  return `<h2>Portfolio health</h2><div class="panel"><div class="facts">${facts.join("")}</div>
+    ${res.notes.length ? `<ul class="plain">${res.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}
+    ${k ? `<div class="note" style="margin:8px 0 0">The past-year figures replay today's mix, not what you really held${k.left_out.length ? `. Too new to include: ${esc(k.left_out.join(", "))}` : ""}.</div>` : ""}</div>`;
+}
 function renderPortfolio() {
   if (!folio) { $("#content").innerHTML = `<div class="banner">Checking your holdings…</div>`; loadPortfolio(false); return; }
-  const res = folio.result;
-  $("#meta-line").innerHTML = res ? `Checked ${ago(res.ran_at)} · ${res.rows.length} holdings from your "${esc(folio.list)}" list · news from the past 3 days` : "Checking your holdings…";
-  let html = `<div class="panel"><div class="sig-head"><div><b>Only the news that matters for what you own</b><div class="note" style="margin:2px 0 0">Earnings and guidance, filings and share sales, analyst changes, management changes, deals, legal and regulatory news, and big moves (5% in a day, 10% for 2x funds). For 2x and 3x funds it reads the news of the stock behind them.</div></div>
+  const news = folio.result, res = daily?.result, busy = folio.busy || daily?.busy;
+  $("#meta-line").innerHTML = [res ? `Analysis after the US close of ${esc(shortDay(res.session))}` : "", news ? `news checked ${ago(news.ran_at)}` : "", folio.list ? `from your "${esc(folio.list)}" list` : ""].filter(Boolean).join(" · ") || "Checking your holdings…";
+  let html = `<div class="panel"><div class="sig-head"><div>${res ? dailyHead(res) : `<b>Your holdings, analysed after every US market close</b><div class="note" style="margin:2px 0 0">A short-term and a long-term view of each one, the news that matters, and the risks of the whole mix.</div>`}</div>
     <div class="controls">`;
   if (folio.lists.length) html += `<select class="btn" id="folio-list" title="Which watchlist holds your holdings">${folio.lists.map((n) => `<option ${n === folio.list ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>`;
-  html += `<button class="btn" id="sig-edit">Edit lists</button><button class="btn primary" id="folio-refresh" ${folio.busy ? "disabled" : ""}>${folio.busy ? "Checking…" : "Check now"}</button></div></div></div>`;
+  html += `<button class="btn" id="sig-edit">Edit lists</button><button class="btn" id="pos-edit">Position sizes</button><button class="btn primary" id="folio-refresh" ${busy || !folio.list ? "disabled" : ""}>${busy ? "Checking…" : "Check now"}</button></div></div>
+    <label class="toggle" style="margin-top:8px"><input type="checkbox" id="folio-notify" ${daily?.notify === false ? "" : "checked"}> Windows notification once a day, after the US close</label></div>`;
+  if (daily?.error && !daily.busy) html += `<div class="err" style="margin-bottom:12px">Today's analysis didn't finish: ${esc(daily.error)}. ${res ? `Showing ${esc(shortDay(res.session))}. ` : ""}It tries again every 15 minutes.</div>`;
   if (!folio.list) {
-    html += `<div class="banner">Add a watchlist named <b>Portfolio</b> with the tickers you own (Edit lists), or pick which list holds them.</div>`;
-  } else if (res) {
-    if (res.error) html += `<div class="err">${esc(res.error)}</div>`;
-    const busy = res.rows.filter((r) => r.big_move || (r.news || []).length || (r.earnings_in != null && r.earnings_in >= 0 && r.earnings_in <= 14));
-    const quiet = res.rows.filter((r) => !busy.includes(r));
-    html += busy.length ? busy.map(folioCard).join("") : `<div class="banner">Nothing important on your holdings in the past 3 days.</div>`;
-    if (quiet.length) html += `<h2>Quiet (${quiet.length})</h2><div class="more-list">${quiet.map((r) => r.error ? folioCard(r) : `<div class="more-item"><b style="min-width:60px">${esc(r.ticker)}</b><span style="flex:1;color:var(--muted)">${esc(r.name)}</span><span class="src"><span class="${r.change >= 0 ? "up" : "down"}">${r.change >= 0 ? "+" : ""}${r.change.toFixed(2)}%</span> · ${fmtPx(r.price)}</span></div>`).join("")}</div>`;
+    html += `<div class="banner">Add a watchlist named <b>Portfolio</b> with the tickers you own (Edit lists), or enter them under Position sizes.</div>`;
+  } else {
+    if (res?.missing?.length && !busy) html += `<div class="note">Yahoo Finance didn't send analyst ratings, profit estimates, filings and earnings dates for ${esc(res.missing.join(", "))}. The app asks again every 15 minutes, up to 6 times.</div>`;
+    if (news?.error) html += `<div class="err" style="margin-bottom:12px">${esc(news.error)}</div>`;
+    if (res) {
+      const [top, more] = [res.attention.slice(0, 3), res.attention.slice(3)];
+      html += `<h2>Top ${top.length || ""} today</h2><div class="panel">${top.length ? `<ul class="top3">${top.map(attentionItem).join("")}</ul>` : "Nothing on your holdings needs a look today."}
+        ${more.length ? whyList("more", `${more.length} more`, `<ul class="top3" style="margin-top:8px;color:var(--ink)">${more.map(attentionItem).join("")}</ul>`) : ""}</div>`;
+    }
+    const byNews = new Map((news?.rows || []).map((r) => [r.ticker, r])), byDay = new Map((res?.rows || []).map((r) => [r.ticker, r]));
+    const order = [...new Set([...(res?.attention || []).map((a) => a.ticker), ...byNews.keys(), ...byDay.keys()])].filter((t) => !news || !news.rows.length || byNews.has(t));
+    if (order.length) html += `<h2>Your holdings</h2>` + order.map((t) => folioCard(t, byNews.get(t), byDay.get(t))).join("");
+    else html += `<div class="banner">Checking your holdings…</div>`;
+    if (res) {
+      html += healthHtml(res);
+      html += `<h2>Coming up in the next 14 days</h2><div class="panel">${res.coming.length ? `<ul class="plain" style="margin:0">${res.coming.map((c) => `<li><b>${esc(shortDay(c.date))}</b> ${esc(c.text)}</li>`).join("")}</ul>` : "No earnings or market holidays."}</div>`;
+      const past = daily.history.filter((d) => d.changes?.length && d.session !== res.session).slice(0, 10);
+      if (past.length) html += `<h2>Earlier changes</h2><div class="panel"><ul class="plain" style="margin:0">${past.map((d) => `<li><b>${esc(shortDay(d.session))}</b> ${d.changes.map((c) => `${esc(c.ticker)} ${c.term === "short" ? "short term" : "long term"}: ${esc(c.was)} → ${esc(c.now)}`).join("; ")}</li>`).join("")}</ul></div>`;
+    }
   }
-  html += `<p class="note">Your holdings are read from your own watchlist, kept on this PC. Headlines are the publishers' own words from Yahoo Finance and Google News; the good / bad tone is a keyword guess. Nothing here places trades.</p>`;
+  html += `<p class="note"><b>How far to trust this.</b> These price rules were tested on 99 well-known US stocks from 2018 to 2026. The short-term light did not predict direction: a month later, stocks marked Down had done as well as stocks marked Up. It does show risk: the worst falls within a month were deeper after Down (1 in 20 lost 26% or more) than after Up (19%). For 2x and 3x funds the same held after an exit signal (39% against 28%), and on average they were not lower a month later. The two long-term price checks helped a little: the typical stock gained 5% in six months when both were good and 2% when both were bad. The business checks and verdicts are common sense, not tested. These stocks all survived to today, so real results would be worse.</p>
+    <p class="note">Your holdings and sizes stay on this PC. Prices, company figures, filings and ratings are from Yahoo Finance, headlines also from Google News; the good / bad tone is a keyword guess. Research opinions, not orders. Nothing here places trades.</p>`;
   $("#content").innerHTML = html;
 }
+$("#pos-form").addEventListener("submit", async (e) => {
+  if (e.submitter?.value !== "save") return;
+  e.preventDefault();
+  try {
+    await api("/api/portfolio/positions", { text: $("#pos-text").value });
+    $("#pos-dlg").close();
+    loadPortfolio(false);
+  } catch (err) { $("#pos-err").textContent = err.message; }
+});
 
 // ---------- big jumps: any US stock up 25%+ today on a green candle
 async function loadJumps(refresh) {
@@ -689,7 +818,7 @@ async function setState(action, body) {
   try { await api("/api/state", { action, ...body }); } catch (e) { console.warn(e); }
 }
 document.addEventListener("click", async (ev) => {
-  const t = ev.target.closest("[data-pick],[data-vote],[data-ptab],#picks-more,[data-open],[data-ext],[data-act],[data-view],#open-settings,#quit,#ai-go,#sig-edit,#sig-edit2,#sig-scan,#folio-refresh,#jumps-refresh");
+  const t = ev.target.closest("[data-pick],[data-vote],[data-ptab],#picks-more,[data-open],[data-ext],[data-act],[data-view],#open-settings,#quit,#ai-go,#sig-edit,#sig-edit2,#sig-scan,#folio-refresh,#pos-edit,#jumps-refresh");
   if (!t) return;
   if (t.dataset.pick) {
     ev.preventDefault();
@@ -705,7 +834,8 @@ document.addEventListener("click", async (ev) => {
     ev.preventDefault();
     api("/api/open", { url: t.getAttribute("href") }).catch(() => window.open(t.href, "_blank"));
   } else if (t.id === "sig-edit" || t.id === "sig-edit2") openSignalsDialog();
-  else if (t.id === "folio-refresh") loadPortfolio(true);
+  else if (t.id === "folio-refresh") { analyseAgain = true; loadPortfolio(true); }
+  else if (t.id === "pos-edit") { $("#pos-text").value = daily?.positions_text || ""; $("#pos-err").textContent = ""; $("#pos-dlg").showModal(); }
   else if (t.id === "jumps-refresh") loadJumps(true);
   else if (t.id === "sig-scan") {
     try { sig = await api("/api/signals/scan", {}); } catch (e) { alertBar(e.message); }
@@ -803,6 +933,7 @@ $("#set-reset").onclick = async () => { await api("/api/state", { action: "reset
   setInterval(() => { if (!picks?.busy) loadPicks(); }, 5 * 60000);   // a new day brings new picks
   setInterval(() => { if (!jumps?.busy) loadJumps(false); }, 5 * 60000);
   setInterval(() => { if (!folio?.busy) loadPortfolio(false); }, 10 * 60000);
+  setInterval(() => { if (!daily?.busy) loadDaily(false); }, 60000);   // the analysis runs by itself after the close
   setInterval(() => { if (!sig?.busy) loadSignals(); }, 5 * 60000);   // pick up the automatic scans
   api("/api/ai/status").then((r) => { ai = r; if (view === "top") render(); }).catch(() => {});
   setInterval(() => api("/api/ping").catch(() => {}), 30000);

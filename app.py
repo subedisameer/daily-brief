@@ -15,6 +15,8 @@ ranked so that the stories that matter to you come first:
     (Ollama). It is clearly labelled and every bullet links to its sources.
   * Signals: EMA trend and timing signals, headlines and earnings dates for your own
     watchlists (signals.py). Scans itself after every US close; can also send to Telegram.
+  * My portfolio: the news that matters for your holdings, and after each US close a short-term and a
+    long-term view of each one with the risks of the whole mix (portfolio_daily.py).
   * Daily picks: new projects, tools, sites, AI models and videos chosen for you every day,
     with your full history (recommend.py).
 
@@ -47,6 +49,7 @@ import requests
 HERE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 sys.path.insert(0, str(HERE))
 from daily_brief import Item, cluster_items, fetch_feed, same_story, tokens  # noqa: E402
+import portfolio_daily  # noqa: E402
 import recommend  # noqa: E402
 import signals  # noqa: E402
 from storage import write_text  # noqa: E402
@@ -133,7 +136,7 @@ class Store:
                 new = body.get("settings") or {}
                 allowed = {"interests", "muted", "refresh_minutes", "hours", "ai_model", "markets", "signals_time",
                            "signals_telegram_token", "signals_telegram_chat", "signals_telegram_on", "portfolio_list",
-                           "jumps_min_pct", "jumps_min_price", "jumps_min_volume", "jumps_notify"}
+                           "jumps_min_pct", "jumps_min_price", "jumps_min_volume", "jumps_notify", "portfolio_notify"}
                 s["settings"].update({k: v for k, v in new.items() if k in allowed})
             elif action == "reset_settings":
                 for k in SETTINGS_WINDOW:
@@ -526,6 +529,26 @@ def jumps_alert(store: Store):
     return alert
 
 
+def portfolio_alert(store: Store):
+    """One Windows notification per US trading day with the portfolio's day and what needs a look."""
+    def alert(res: dict) -> None:
+        if store.settings().get("portfolio_notify", True) is not False:
+            title, body = portfolio_daily.notification(res)
+            signals.notify_windows(title, body)
+    return alert
+
+
+def daily_portfolio(daily: "portfolio_daily.DailyPortfolio", sig: "signals.SignalStore", store: Store, force: bool = False) -> None:
+    """Runs the daily analysis when it is due. It waits for the holdings' headlines, which have their own check."""
+    name = sig.portfolio_list(str(store.settings().get("portfolio_list") or ""))
+    tickers = list(sig.lists.get(name, []))
+    if not force:
+        if not daily.due(tickers) or sig.folio is None or sig.folio_busy or sig.folio.get("tickers") != tickers:
+            return
+    news = {r["ticker"]: r.get("news") or [] for r in (sig.folio or {}).get("rows", [])}
+    daily.run(tickers, after=portfolio_alert(store), news=news)
+
+
 def pick_today(rec: "recommend.Recommender", brief: Brief, store: Store, more: bool = False) -> None:
     """Chooses the daily picks from your interests, saved stories, votes and the topics in today's news."""
     counts: dict[str, int] = {}
@@ -537,7 +560,7 @@ def pick_today(rec: "recommend.Recommender", brief: Brief, store: Store, more: b
 
 
 def make_handler(brief: Brief, store: Store, port: int, on_quit, on_show=None, sig: "signals.SignalStore | None" = None,
-                 rec: "recommend.Recommender | None" = None):
+                 rec: "recommend.Recommender | None" = None, daily: "portfolio_daily.DailyPortfolio | None" = None):
     ui = HERE / "app_ui.html"
     widget = HERE / "widget.html"
     allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
@@ -614,6 +637,11 @@ def make_handler(brief: Brief, store: Store, port: int, on_quit, on_show=None, s
                     sig.run_portfolio(chosen, max_age_min=30)  # fresh enough? keep the last check
                 self._send(200, {"busy": sig.folio_busy, "list": sig.portfolio_list(chosen), "lists": list(sig.lists),
                                  "result": sig.folio})
+            elif url.path == "/api/portfolio/daily" and daily is not None and sig is not None:
+                s = store.settings()
+                daily_portfolio(daily, sig, store, force=bool(q.get("refresh")))
+                name = sig.portfolio_list(str(s.get("portfolio_list") or ""))
+                self._send(200, {**daily.view(sig.lists.get(name, [])), "notify": s.get("portfolio_notify", True) is not False})
             elif url.path == "/api/ai/status":
                 models = ollama_models()
                 self._send(200, {"available": bool(models), "models": models,
@@ -662,6 +690,18 @@ def make_handler(brief: Brief, store: Store, port: int, on_quit, on_show=None, s
                         raise ValueError("That list is too long.")
                     sig.save_lists(signals.parse_lists(text))
                     self._send(200, signals_status(sig, store))
+                elif path == "/api/portfolio/positions" and daily is not None and sig is not None:
+                    text = str(body.get("text", ""))
+                    if len(text) > 100_000:
+                        raise ValueError("That list is too long.")
+                    found = [t for t in daily.save_positions(text) if t != portfolio_daily.CASH]
+                    # A holding with a size belongs in the portfolio list, which the news and the analysis follow.
+                    name = sig.portfolio_list(str(store.settings().get("portfolio_list") or "")) or "Portfolio"
+                    have = sig.lists.get(name, [])
+                    if any(t not in have for t in found):
+                        sig.save_lists({**sig.lists, name: have + [t for t in found if t not in have]})
+                        sig.run_portfolio(name)
+                    self._send(200, {"ok": True})
                 elif path == "/api/signals/scan" and sig is not None:
                     if not sig.lists:
                         raise ValueError("Add a watchlist first.")
@@ -833,7 +873,8 @@ def main(argv: list[str] | None = None) -> int:
 
     sig = signals.SignalStore(folder)
     rec = recommend.Recommender(folder)
-    server.RequestHandlerClass = make_handler(brief, store, port, quit_app, show, sig, rec)
+    daily = portfolio_daily.DailyPortfolio(folder)
+    server.RequestHandlerClass = make_handler(brief, store, port, quit_app, show, sig, rec, daily)
 
     # Fetch now if the cache is missing or old, then again every refresh_minutes.
     def scheduler():
@@ -851,6 +892,9 @@ def main(argv: list[str] | None = None) -> int:
             s = store.settings()
             sig.run_portfolio(str(s.get("portfolio_list") or ""), max_age_min=int(s.get("refresh_minutes", 60)))
 
+        def portfolio_analysis():
+            daily_portfolio(daily, sig, store)
+
         def big_jumps():
             sig.run_jumps(store.settings(), alert=jumps_alert(store))
 
@@ -859,7 +903,7 @@ def main(argv: list[str] | None = None) -> int:
                 pick_today(rec, brief, store)
 
         while not stop.is_set():
-            for job in (news, scan, holdings, big_jumps, picks):
+            for job in (news, scan, holdings, portfolio_analysis, big_jumps, picks):
                 try:
                     job()
                 except Exception as exc:  # one failing job must not stop the others, or tomorrow's updates

@@ -534,8 +534,8 @@ def portfolio(tickers: list[str], workers: int = 6) -> dict:
                 except Exception:
                     qname = under
                 row["underlying_name"] = qname
-            # An index fund behind it (QQQ, SPY): only its ticker, or every "Invesco" headline would count.
-            index_fund = bool(under) and um.get("instrumentType") == "ETF"
+            # An index fund, held or behind a 2x fund (QQQ, SPY): only its ticker, or every "Invesco" headline would count.
+            index_fund = (um if under else meta).get("instrumentType") == "ETF"
             names = [q] if index_fund else company_keys(q, qname)
             keys = names + ([under] if under else [])
             gq = f'"{names[-1]}" stock' if len(names) > 1 else f"{q} stock"
