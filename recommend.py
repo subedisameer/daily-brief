@@ -25,11 +25,13 @@ import re
 import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlparse
 
 import requests
+
+from storage import write_text
 
 UA = {"User-Agent": "daily-brief-app/2.0"}
 PER_DAY, MORE = 8, 4
@@ -366,7 +368,10 @@ class Recommender:
         self.data = {"days": [], "feedback": {}, "opened": []}
         if self.path.exists():
             try:
-                self.data.update(json.loads(self.path.read_text(encoding="utf-8")))
+                loaded = json.loads(self.path.read_text(encoding="utf-8"))
+                if not isinstance(loaded, dict) or not all(isinstance(loaded.get(k, v), type(v)) for k, v in self.data.items()):
+                    raise ValueError("not a picks file")
+                self.data.update(loaded)
             except (OSError, ValueError):  # keep the damaged file: it may still hold the history
                 try:
                     self.path.replace(folder / "picks.damaged.json")
@@ -375,9 +380,7 @@ class Recommender:
 
     def _save(self) -> None:
         self.data["days"] = self.data["days"][-KEEP_DAYS:]
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.data, ensure_ascii=False), encoding="utf-8")
-        tmp.replace(self.path)
+        write_text(self.path, json.dumps(self.data, ensure_ascii=False))
 
     def _day(self) -> dict | None:
         days = self.data["days"]

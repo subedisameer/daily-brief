@@ -271,6 +271,7 @@ A bot can only have one receiver, so other tools that poll the same bot stop rec
 * Watchlist signals depend on the same free Yahoo data, which has no guarantee: if Yahoo changes it, scans can fail until the code is updated.
 * Big jumps uses Yahoo's free stock screener. If Yahoo refuses it, the app falls back to Yahoo's ready-made gainer lists, which can miss some small companies. Notifications only arrive while the app or its desktop widget is open. The "with Widget" installer can start the widget when you sign in to Windows.
 * Daily picks are ranked by popularity and word matching, not tested by anyone. Check a project before you install it.
+* The app never changes Windows proxy or VPN settings, and a test checks that no code does. Its news requests follow whatever proxy or VPN is already on, like any other program. Its own window uses none.
 * The installer isn't code-signed yet, which is why Windows asks before running it.
 
 ## Contributing

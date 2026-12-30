@@ -217,6 +217,7 @@ const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const safeUrl = (u) => /^https?:\/\//i.test(u || "") ? u : "#";
 
+let lost = false;   // the app didn't answer the last time we asked for the news
 let data = null, view = localStorage.getItem("view") || "top", ai = { available: false, models: [] };
 let readSet = new Set(), savedMap = new Map(), aiText = null, aiStories = [], aiBusy = false;
 let sig = null, sigList = localStorage.getItem("sigList") || "", sigAll = false, folio = null, jumps = null, picks = null, picksTab = "today";
@@ -244,8 +245,8 @@ function clock(iso) {
 
 // ---------- data
 async function load() {
-  try { data = await api("/api/brief"); }
-  catch (e) { $("#content").innerHTML = `<div class="banner">Could not reach the app (${esc(e.message)}). Is it still running?</div>`; return; }
+  try { data = await api("/api/brief"); lost = false; }
+  catch (e) { lost = true; $("#content").innerHTML = `<div class="banner">Could not reach the app (${esc(e.message)}). Is it still running?</div>`; return; }
   if (!data.empty) {
     readSet = new Set(data.read);
     savedMap = new Map(data.saved.map((s) => [s.id, s]));
@@ -256,7 +257,7 @@ async function load() {
 
 function allStories() {
   const out = [];
-  for (const sec of data.sections) out.push(...sec.stories);
+  for (const sec of data?.sections || []) out.push(...sec.stories);
   return out;
 }
 function storiesFor(v) {
@@ -682,7 +683,7 @@ async function loadMarkets() {
 
 // ---------- actions
 function findStory(id) {
-  return allStories().find((s) => s.id === id) || data.noise.find((s) => s.id === id) || savedMap.get(id) || data.top.find((s) => s.id === id) || allPicks().find((p) => p.id === id);
+  return allStories().find((s) => s.id === id) || data?.noise?.find((s) => s.id === id) || savedMap.get(id) || data?.top?.find((s) => s.id === id) || allPicks().find((p) => p.id === id);
 }
 async function setState(action, body) {
   try { await api("/api/state", { action, ...body }); } catch (e) { console.warn(e); }
@@ -767,7 +768,7 @@ function parseInterests(text) {
     if (!line.trim()) continue;
     const m = line.match(/^\s*([^:(]+?)\s*(?:\(([\d.]+)\))?\s*:\s*(.+)$/);
     if (!m) throw new Error(`Can't read this interests line: "${line.trim()}"`);
-    out.push({ label: m[1].trim(), weight: Math.min(5, parseFloat(m[2] || "1")), words: m[3].split(",").map((w) => w.trim()).filter(Boolean) });
+    out.push({ label: m[1].trim(), weight: Math.min(5, Number(m[2] || 1) || 1), words: m[3].split(",").map((w) => w.trim()).filter(Boolean) });
   }
   return out;
 }
@@ -809,7 +810,7 @@ $("#set-reset").onclick = async () => { await api("/api/state", { action: "reset
     const before = data?.fetched;
     try {
       const fresh = await api("/api/brief");
-      if (fresh.fetched !== before || fresh.busy !== data?.busy) { data = fresh; readSet = new Set(fresh.read); savedMap = new Map(fresh.saved.map((s) => [s.id, s])); render(); }
+      if (lost || fresh.fetched !== before || fresh.busy !== data?.busy || fresh.feeds_ok !== data?.feeds_ok) { lost = false; data = fresh; if (!fresh.empty) { readSet = new Set(fresh.read); savedMap = new Map(fresh.saved.map((s) => [s.id, s])); } render(); }
       else { data.age_minutes = fresh.age_minutes; }
     } catch {}
   }, 60000);
