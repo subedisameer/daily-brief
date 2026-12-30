@@ -42,7 +42,13 @@ class Quality(unittest.TestCase):
         self.assertEqual(rec.parse_github([repo(description=None)]), [])
         self.assertEqual(rec.parse_github([repo(archived=True)]), [])
 
+    def test_apps_need_a_description(self):
+        rows = [{"id": "a/one", "likes": 500, "cardData": {"title": "One", "short_description": "Compare models"}}, {"id": "a/two", "likes": 900, "cardData": {}}]
+        self.assertEqual([(c["title"], c["summary"]) for c in rec.parse_hf(rows, "app")], [("One", "Compare models")])
+        self.assertEqual(rec.parse_hf([{"id": "a/m", "likes": 5, "gated": "auto"}, {"id": "b/m", "likes": 5}], "model")[0]["link"], "https://huggingface.co/b/m")
+
     def test_unsuitable(self):
+        self.assertTrue(rec.unsuitable("Best Face Swap"))
         self.assertTrue(rec.unsuitable("Voice agent for macOS"))
         self.assertFalse(rec.unsuitable("Voice agent for macOS, Windows and Linux"))
         self.assertTrue(rec.unsuitable("Cracked trading bot license bypass"))
@@ -60,7 +66,8 @@ class HackerNews(unittest.TestCase):
 
     def test_videos_only_youtube(self):
         hits = [{"title": "How GPUs work [video]", "url": "https://www.youtube.com/watch?v=x", "points": 400, "objectID": "1", "created_at": "2024-01-01T00:00:00Z"},
-                {"title": "About youtube.com", "url": "https://blog.example/youtube.com", "points": 400, "objectID": "2", "created_at": "2024-01-01T00:00:00Z"}]
+                {"title": "About youtube.com", "url": "https://blog.example/youtube.com", "points": 400, "objectID": "2", "created_at": "2024-01-01T00:00:00Z"},
+                {"title": "Statement by the Fed Chair [video]", "url": "https://www.youtube.com/watch?v=y", "points": 400, "objectID": "3", "created_at": "2022-01-01T00:00:00Z"}]
         got = rec.parse_videos(hits)
         self.assertEqual([(c["title"], c["kind"]) for c in got], [("How GPUs work", "video")])
 
@@ -88,6 +95,9 @@ class Choosing(unittest.TestCase):
         got = self.choose([cand(1, title="Desk", summary="Remote desktop with instant takeover and encryption")])
         self.assertEqual(got[0]["tags"], ["Quantum"])
         self.assertIn("Quantum (encryption)", got[0]["why"][0])  # says which word matched
+
+    def test_settings_options_are_not_stock_options(self):
+        self.assertEqual(self.choose([cand(1, title="Video, fast options", summary="settings profiles")])[0]["tags"], [])
 
     def test_a_code_repo_is_not_a_repo_market(self):
         self.assertEqual(self.choose([cand(1, title="Scenes", summary="3D scenes in one repo")])[0]["tags"], [])

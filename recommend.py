@@ -42,7 +42,7 @@ GITHUB_TOPICS = ["trading", "fintech", "robotics", "electronics", "quantum-compu
 # The interests in Settings are written for news. Tools use other words, so these are added per label
 # (only while you still have that label in Settings).
 TOOL_WORDS = {
-    "Markets": ["trading", "trader", "quant", "backtest", "backtesting", "portfolio", "fintech", "investing", "options", "stock"],
+    "Markets": ["trading", "trader", "quant", "backtest", "backtesting", "portfolio", "fintech", "investing", "options trading", "stock"],
     "Economy": ["economics", "economic data", "macroeconomic"],
     "Startups": ["founders", "saas", "side project"],
     "AI": ["agent", "agentic", "MCP", "model", "models", "neural", "machine learning", "deep learning", "codex", "copilot", "transformer", "transformers"],
@@ -55,9 +55,11 @@ TOOL_WORDS = {
 NEWS_ONLY = {"Summits", "Earnings"}  # "takeover" or "summit" means something else in a tool's description
 OTHER_MEANING = {"repo", "guidance", "liquidity"}  # a code repo is not a repo market
 SHADY = re.compile(r"\b(crack(ed)?|keygen|warez|pirated?|uncensored|abliterated|nsfw|casino|betting|gambling|airdrops?|memecoins?|"
-                   r"aimbot|cheats?|free (money|robux)|licen[cs]e bypass|undetect(ed|able)|anti-?detect(ion)?|account generator)\b", re.I)
+                   r"aimbot|cheats?|(face|head|body)[- ]?swap(ping|per)?|deepfakes?|undress|nudify|free (money|robux)|licen[cs]e bypass|undetect(ed|able)|anti-?detect(ion)?|account generator)\b", re.I)
 APPLE = re.compile(r"\b(macos|mac os|mac app|apple silicon|for mac|iphone|ios|ipad|ipados)\b", re.I)
 WINDOWS_OK = re.compile(r"\b(windows|win11|cross-platform|web|browser|linux|docker|android|python|self-hosted)\b", re.I)
+OLD_NEWS = re.compile(r"\b(statement by|press conference|live ?stream|\(?live\)?$|livestream|breaking|testimony|hearing|state of the union|"
+                      r"debate|launch(es)?|lands?|landing)\b", re.I)  # videos about a moment that has passed
 KIND_CAPS = {"project": 3, "site": 3, "product": 2, "model": 1, "app": 1, "video": 2}
 
 
@@ -138,11 +140,11 @@ def parse_show_hn(hits: list[dict]) -> list[dict]:
 def parse_videos(hits: list[dict]) -> list[dict]:
     out = []
     for h in hits:
-        if not canonical(h.get("url") or "").startswith("youtube.com/watch"):
+        if not canonical(h.get("url") or "").startswith("youtube.com/watch") or OLD_NEWS.search(h.get("title") or ""):
             continue
         pts = h.get("points") or 0
         title = re.sub(r"\s*\[(video|audio)[^\]]*\]", "", h.get("title") or "", flags=re.I)
-        out.append(candidate("video", title, h["url"], "", "YouTube, via Hacker News", f"{pts:,} points on Hacker News",
+        out.append(candidate("video", title, h["url"], "", "YouTube, via Hacker News", f"{pts:,} points on Hacker News, shared in {h['created_at'][:4]}",
                              popularity(pts, 250), h["created_at"], discuss=_hn_page(h)))
     return out
 
@@ -161,7 +163,9 @@ def parse_hf(rows: list[dict], kind: str) -> list[dict]:
             link, text = f"https://huggingface.co/{rid}", f"Open AI model{' for ' + task if task else ''}, by {rid.split('/')[0]}"
             stats = f"{likes:,} likes, {r.get('downloads') or 0:,} downloads"
         else:
-            link, text = f"https://huggingface.co/spaces/{rid}", card.get("short_description") or f"AI app you can try in the browser, by {rid.split('/')[0]}"
+            link, text = f"https://huggingface.co/spaces/{rid}", card.get("short_description")
+            if not text:
+                continue  # nothing says what it does
             stats = f"{likes:,} likes"
             name = card.get("title") or name
         out.append(candidate(kind, name, link, text, "Hugging Face", stats, popularity(likes, 400),
@@ -207,7 +211,9 @@ def from_videos(now: datetime) -> list[dict]:
 
 
 def from_hf_models(now: datetime) -> list[dict]:
-    return parse_hf(_get("https://huggingface.co/api/models", sort="trendingScore", limit=40), "model")
+    rows = _get("https://huggingface.co/api/models", sort="trendingScore", limit=60)
+    oldest = (now - timedelta(days=270)).isoformat()  # well-known old models trend too, but they are not news to you
+    return parse_hf([r for r in rows if (r.get("createdAt") or "") > oldest], "model")
 
 
 def from_hf_apps(now: datetime) -> list[dict]:
@@ -220,7 +226,7 @@ def from_product_hunt(now: datetime) -> list[dict]:
     if err:
         raise RuntimeError(err)
     return [candidate("product", i.title, i.link, re.sub(r"\s*Discussion\s*\|\s*Link\s*$", "", i.summary), "Product Hunt",
-                      "new launch", 1.2, i.published.isoformat()) for i in items]
+                      "new launch", 2.2, i.published.isoformat()) for i in items]
 
 
 def built_in() -> list[dict]:
