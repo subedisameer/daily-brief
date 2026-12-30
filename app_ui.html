@@ -124,6 +124,13 @@
   .progress { height: 6px; background: var(--chip); border-radius: 3px; overflow: hidden; margin-top: 8px; }
   .progress div { height: 100%; background: var(--accent); }
 
+  /* Daily picks */
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+  .tabs .btn.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); font-weight: 600; }
+  .chip.kind { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .why { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
+  .why b { color: var(--ink); font-weight: 600; }
+
   /* Settings */
   dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--ink); width: min(760px, 92vw); padding: 0; }
   dialog::backdrop { background: rgba(10, 14, 20, .45); }
@@ -212,7 +219,7 @@ const safeUrl = (u) => /^https?:\/\//i.test(u || "") ? u : "#";
 
 let data = null, view = localStorage.getItem("view") || "top", ai = { available: false, models: [] };
 let readSet = new Set(), savedMap = new Map(), aiText = null, aiStories = [], aiBusy = false;
-let sig = null, sigList = localStorage.getItem("sigList") || "", sigAll = false, folio = null, jumps = null;
+let sig = null, sigList = localStorage.getItem("sigList") || "", sigAll = false, folio = null, jumps = null, picks = null, picksTab = "today";
 $("#hide-read").checked = localStorage.getItem("hideRead") === "1";
 
 async function api(path, body) {
@@ -263,11 +270,11 @@ const unread = (list) => list.filter((s) => !readSet.has(s.id)).length;
 
 // ---------- render
 function renderNav() {
-  const items = [["top", "★  Top today"], ["portfolio", "My portfolio"], ["jumps", "Big jumps"]];
+  const items = [["top", "★  Top today"], ["picks", "Daily picks"], ["portfolio", "My portfolio"], ["jumps", "Big jumps"]];
   if (data && !data.empty) for (const e of data.editions) items.push([e.id, shortName(e.title)]);
   let html = `<div class="brand"><img src="/icon.png" alt="">Daily Brief</div><div class="brand-sub">Only what matters, past ${data?.hours ?? 24}h</div>`;
   for (const [id, label] of items) {
-    const n = id === "jumps" ? (jumps?.result?.rows || []).filter((r) => r.green).length || "" : id === "portfolio" ? folioCount() : data && !data.empty ? unread(storiesFor(id)) : "";
+    const n = id === "picks" ? picksToday().filter((p) => !p.opened && !p.vote).length || "" : id === "jumps" ? (jumps?.result?.rows || []).filter((r) => r.green).length || "" : id === "portfolio" ? folioCount() : data && !data.empty ? unread(storiesFor(id)) : "";
     html += `<button class="nav-item ${view === id ? "active" : ""}" data-view="${esc(id)}"><span>${esc(label)}</span><span class="count">${n}</span></button>`;
   }
   html += `<div class="nav-sep"></div>`;
@@ -325,6 +332,7 @@ function render() {
   const titles = { top: "Top today", saved: "Saved for later", noise: "Filtered out", health: "Sources", signals: "Watchlist signals" };
   if (view === "signals") { $("#view-title").textContent = titles.signals; renderSignals(); return; }
   if (view === "portfolio") { $("#view-title").textContent = "My portfolio"; renderPortfolio(); return; }
+  if (view === "picks") { $("#view-title").textContent = "Daily picks"; renderPicks(); return; }
   if (view === "jumps") { $("#view-title").textContent = "Big jumps"; renderJumps(); return; }
   if (!data || data.empty) {
     $("#view-title").textContent = "Daily Brief";
@@ -576,6 +584,63 @@ function renderJumps() {
   $("#content").innerHTML = html;
 }
 
+// ---------- daily picks: projects, tools, sites, models and videos, with history
+const KINDS = { project: "Project", site: "Site", product: "New product", model: "AI model", app: "AI app", video: "Video" };
+const picksToday = () => (picks?.days || []).find((d) => d.date === picks.today)?.picks || [];
+const allPicks = () => (picks?.days || []).flatMap((d) => d.picks);
+const dayName = (iso) => new Date(iso + "T12:00:00").toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+async function loadPicks() {
+  try { picks = await api("/api/picks"); } catch { return; }
+  if (view === "picks") render(); else renderNav();
+  if (picks.busy) setTimeout(loadPicks, 2000);
+}
+function pickCard(p) {
+  const saved = savedMap.has(p.id);
+  return `<article class="card ${p.vote === "down" ? "read" : ""}">
+    <div class="chips"><span class="chip kind">${esc(KINDS[p.kind] || p.kind)}</span>${(p.tags || []).slice(0, 4).map((t) => `<span class="chip">${esc(t)}</span>`).join("")}</div>
+    <a class="title" href="${esc(safeUrl(p.link))}" data-pick="${esc(p.id)}">${esc(p.title)}</a>
+    ${p.summary ? `<p class="sum">${esc(p.summary)}</p>` : ""}
+    <p class="why"><b>Why:</b> ${esc((p.why || []).join(". "))}.</p>
+    <div class="row"><span>${esc(p.source)} · ${esc(p.stats)}${p.discuss ? ` · <a href="${esc(safeUrl(p.discuss))}" data-ext="1">What people say</a>` : ""}${p.opened ? " · opened" : ""}</span>
+      <span class="acts">
+        <button class="act ${p.vote === "up" ? "on" : ""}" data-vote="up" data-id="${esc(p.id)}" aria-pressed="${p.vote === "up"}">Useful</button>
+        <button class="act ${p.vote === "down" ? "on" : ""}" data-vote="down" data-id="${esc(p.id)}" aria-pressed="${p.vote === "down"}">Not for me</button>
+        <button class="act ${saved ? "on" : ""}" data-act="save" data-id="${esc(p.id)}">${saved ? "★ Saved" : "☆ Save"}</button>
+      </span></div>
+  </article>`;
+}
+function renderPicks() {
+  if (!picks) { $("#meta-line").textContent = ""; $("#content").innerHTML = `<div class="banner">Loading your picks…</div>`; loadPicks(); return; }
+  const total = allPicks().length, today = picksToday(), q = $("#search").value.trim().toLowerCase();
+  const old = picks.days.filter((d) => d.date !== picks.today);
+  $("#meta-line").textContent = `New every day · ${total} recommended so far over ${picks.days.length} day${picks.days.length === 1 ? "" : "s"}, never the same one twice`;
+  const tabs = [["today", "Today"], ["history", "History"], ["useful", "Marked useful"]];
+  let html = `<div class="panel"><div class="sig-head"><div class="tabs">${tabs.map(([id, l]) => `<button class="btn ${picksTab === id && !q ? "on" : ""}" data-ptab="${id}">${l}</button>`).join("")}</div>
+    <div class="controls"><button class="btn primary" id="picks-more" ${picks.busy ? "disabled" : ""}>${picks.busy ? "Looking…" : today.length ? "Show me more" : "Find picks now"}</button></div></div>
+    <div class="note" style="margin:8px 0 0">Projects, tools, sites, AI models and videos, chosen from your interests, saved stories, today's news and your votes. Press <b>Useful</b> or <b>Not for me</b> and tomorrow's picks follow.</div></div>`;
+  if (picks.error && !picks.busy) html += `<div class="err" style="margin-bottom:12px">Couldn't find new picks: ${esc(picks.error)}</div>`;
+  const days = (list, keep) => list.map((d) => ({ ...d, picks: d.picks.filter(keep) })).filter((d) => d.picks.length)
+    .map((d) => `<h2>${d.date === picks.today ? "Today" : esc(dayName(d.date))}</h2>` + d.picks.map(pickCard).join("")).join("");
+  if (q) {
+    const hit = (p) => `${p.title} ${p.summary} ${p.source} ${KINDS[p.kind]} ${(p.tags || []).join(" ")}`.toLowerCase().includes(q);
+    html += days(picks.days, hit) || `<div class="banner">No pick matches "${esc(q)}".</div>`;
+  } else if (picksTab === "history") html += days(old, () => true) || `<div class="banner">Your earlier picks will be listed here by day, starting tomorrow.</div>`;
+  else if (picksTab === "useful") html += days(picks.days, (p) => p.vote === "up") || `<div class="banner">Press <b>Useful</b> on a pick to keep it in this list.</div>`;
+  else html += today.map(pickCard).join("") || `<div class="banner">${picks.busy ? "Finding today's picks. This takes a few seconds…" : "No picks for today yet."}</div>`;
+  const missing = picks.days.find((d) => d.date === picks.today)?.missing || [];
+  if (missing.length && picksTab === "today" && !q) html += `<p class="note">These sources did not answer today: ${esc(missing.join(", "))}.</p>`;
+  html += `<p class="note">Picks come from GitHub, Hacker News, Hugging Face and Product Hunt. Popular doesn't mean safe: check a project before you install it. Your interests, votes and history stay on this PC.</p>`;
+  $("#content").innerHTML = html;
+}
+async function pickAct(id, action) {
+  const p = allPicks().find((x) => x.id === id);
+  if (!p) return;
+  if (action === "opened") p.opened = true;
+  else { action = p.vote === action ? "clear" : action; p.vote = action === "clear" ? null : action; }
+  render();
+  try { await api("/api/picks/act", { id, action }); } catch (e) { alertBar(e.message); }
+}
+
 // ---------- AI summary (optional, local)
 function aiPanel() {
   if (!ai.available) return "";
@@ -617,15 +682,25 @@ async function loadMarkets() {
 
 // ---------- actions
 function findStory(id) {
-  return allStories().find((s) => s.id === id) || data.noise.find((s) => s.id === id) || savedMap.get(id) || data.top.find((s) => s.id === id);
+  return allStories().find((s) => s.id === id) || data.noise.find((s) => s.id === id) || savedMap.get(id) || data.top.find((s) => s.id === id) || allPicks().find((p) => p.id === id);
 }
 async function setState(action, body) {
   try { await api("/api/state", { action, ...body }); } catch (e) { console.warn(e); }
 }
 document.addEventListener("click", async (ev) => {
-  const t = ev.target.closest("[data-open],[data-ext],[data-act],[data-view],#open-settings,#quit,#ai-go,#sig-edit,#sig-edit2,#sig-scan,#folio-refresh,#jumps-refresh");
+  const t = ev.target.closest("[data-pick],[data-vote],[data-ptab],#picks-more,[data-open],[data-ext],[data-act],[data-view],#open-settings,#quit,#ai-go,#sig-edit,#sig-edit2,#sig-scan,#folio-refresh,#jumps-refresh");
   if (!t) return;
-  if (t.dataset.ext !== undefined) {
+  if (t.dataset.pick) {
+    ev.preventDefault();
+    api("/api/open", { url: t.getAttribute("href") }).catch(() => window.open(t.href, "_blank"));
+    pickAct(t.dataset.pick, "opened");
+  } else if (t.dataset.vote) pickAct(t.dataset.id, t.dataset.vote);
+  else if (t.dataset.ptab) { picksTab = t.dataset.ptab; $("#search").value = ""; render(); window.scrollTo(0, 0); }
+  else if (t.id === "picks-more") {
+    picksTab = "today"; picks.busy = true; render();
+    try { await api("/api/picks/more", {}); } catch (e) { alertBar(e.message); }
+    setTimeout(loadPicks, 500);
+  } else if (t.dataset.ext !== undefined) {
     ev.preventDefault();
     api("/api/open", { url: t.getAttribute("href") }).catch(() => window.open(t.href, "_blank"));
   } else if (t.id === "sig-edit" || t.id === "sig-edit2") openSignalsDialog();
@@ -723,6 +798,8 @@ $("#set-reset").onclick = async () => { await api("/api/state", { action: "reset
   loadSignals();
   loadPortfolio(false);
   loadJumps(false);
+  loadPicks();
+  setInterval(() => { if (!picks?.busy) loadPicks(); }, 5 * 60000);   // a new day brings new picks
   setInterval(() => { if (!jumps?.busy) loadJumps(false); }, 5 * 60000);
   setInterval(() => { if (!folio?.busy) loadPortfolio(false); }, 10 * 60000);
   setInterval(() => { if (!sig?.busy) loadSignals(); }, 5 * 60000);   // pick up the automatic scans

@@ -15,6 +15,8 @@ ranked so that the stories that matter to you come first:
     (Ollama). It is clearly labelled and every bullet links to its sources.
   * Signals: EMA trend and timing signals, headlines and earnings dates for your own
     watchlists (signals.py). Scans itself after every US close; can also send to Telegram.
+  * Daily picks: new projects, tools, sites, AI models and videos chosen for you every day,
+    with your full history (recommend.py).
 
 Run:  python app.py            (opens the window)
       python app.py --widget    (opens the small desktop widget instead)
@@ -46,6 +48,7 @@ import requests
 HERE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 sys.path.insert(0, str(HERE))
 from daily_brief import Item, cluster_items, fetch_feed, same_story, tokens  # noqa: E402
+import recommend  # noqa: E402
 import signals  # noqa: E402
 
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) daily-brief-app/2.0"
@@ -472,7 +475,18 @@ def jumps_alert(store: Store):
     return alert
 
 
-def make_handler(brief: Brief, store: Store, port: int, on_quit, on_show=None, sig: "signals.SignalStore | None" = None):
+def pick_today(rec: "recommend.Recommender", brief: Brief, store: Store, more: bool = False) -> None:
+    """Chooses the daily picks from your interests, saved stories, votes and the topics in today's news."""
+    counts: dict[str, int] = {}
+    for s in brief.ranked().get("top", []):
+        for t in s["tags"]:
+            counts[t] = counts.get(t, 0) + 1
+    hot = [t for t in sorted(counts, key=lambda t: -counts[t]) if counts[t] >= 2][:3]
+    rec.run(Ranker(store.settings()), list(store.state["saved"].values()), hot, more=more)
+
+
+def make_handler(brief: Brief, store: Store, port: int, on_quit, on_show=None, sig: "signals.SignalStore | None" = None,
+                 rec: "recommend.Recommender | None" = None):
     ui = HERE / "app_ui.html"
     widget = HERE / "widget.html"
     allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
@@ -524,6 +538,8 @@ def make_handler(brief: Brief, store: Store, port: int, on_quit, on_show=None, s
                 self._send(200, fetch_markets(store.settings().get("markets", [])))
             elif url.path == "/api/settings":
                 self._send(200, store.settings())
+            elif url.path == "/api/picks" and rec is not None:
+                self._send(200, rec.view())
             elif url.path == "/api/signals" and sig is not None:
                 self._send(200, signals_status(sig, store))
             elif url.path == "/api/jumps" and sig is not None:
@@ -562,6 +578,12 @@ def make_handler(brief: Brief, store: Store, port: int, on_quit, on_show=None, s
                     self._send(200, {"ok": True, "busy": brief.busy})
                 elif path == "/api/state":
                     store.apply(body.get("action", ""), body)
+                    self._send(200, {"ok": True})
+                elif path == "/api/picks/act" and rec is not None:
+                    rec.act(str(body.get("id", "")), str(body.get("action", "")))
+                    self._send(200, {"ok": True})
+                elif path == "/api/picks/more" and rec is not None:
+                    pick_today(rec, brief, store, more=True)
                     self._send(200, {"ok": True})
                 elif path == "/api/open":
                     link = str(body.get("url", ""))
@@ -700,7 +722,8 @@ def main(argv: list[str] | None = None) -> int:
         open_window(base + "widget" if view == "widget" else base, folder, widget=view == "widget")
 
     sig = signals.SignalStore(folder)
-    server.RequestHandlerClass = make_handler(brief, store, port, quit_app, show, sig)
+    rec = recommend.Recommender(folder)
+    server.RequestHandlerClass = make_handler(brief, store, port, quit_app, show, sig, rec)
 
     # Fetch now if the cache is missing or old, then again every refresh_minutes.
     def scheduler():
@@ -714,6 +737,8 @@ def main(argv: list[str] | None = None) -> int:
                 sig.run(after=signals_after_scan(store))
             sig.run_portfolio(str(s.get("portfolio_list") or ""), max_age_min=int(s.get("refresh_minutes", 60)))
             sig.run_jumps(s, alert=jumps_alert(store))
+            if rec.due():
+                pick_today(rec, brief, store)
             stop.wait(60)
 
     threading.Thread(target=scheduler, daemon=True).start()

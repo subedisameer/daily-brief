@@ -40,6 +40,7 @@ There is no AI rewriting the news. Every headline and excerpt is the publisher's
 |---|---|
 | **Desktop app** | A clean reading window: *Top today*, then Technology, Business & Startups, and Economy & World. Read stories fade, you can save or hide stories, and a market strip shows the S&P 500, Nasdaq, Nifty 50, US 10-year yield, dollar, gold, oil and bitcoin. |
 | **Desktop widget** | A small window in the corner of your screen with the top headlines and live prices. It can start when you sign in to Windows. |
+| **Daily picks** | Eight new projects, tools, sites, AI models and videos chosen for you every day, each with the reason it was picked. Vote *Useful* or *Not for me* and the next days follow your taste. Every past day is kept, and nothing is recommended twice. |
 | **My portfolio** | Only the news that matters for what you own: earnings and guidance, filings and share sales, analyst changes, management changes, deals, legal news and big moves, plus upcoming earnings dates. For 2x and 3x funds it reads the news of the stock behind them. |
 | **Big jumps** | Every stock on Nasdaq, NYSE or NYSE American that is up 25% or more today on a green candle, with the headlines that explain the move. A Windows notification pops up for each new one, and a Telegram message if you set that up. |
 | **Watchlist signals** | Paste or import your watchlists and get EMA trend and timing signals, the latest headlines and upcoming earnings for every ticker, sorted into *entry*, *exit or trim*, *wait for earnings* and *watch*. It scans itself after every US market close and can send the result to your own Telegram bot. Free: no account, API key or AI. |
@@ -67,6 +68,26 @@ There is no AI rewriting the news. Every headline and excerpt is the publisher's
    topic can't crowd out the rest.
 
 You can change the interest words, their weights and the muted words in **Settings**.
+
+## Daily picks
+
+<p align="center">
+  <img src="assets/picks.png" width="700" alt="The Daily picks view">
+</p>
+
+Once a day, while the app or widget is open, it looks for things worth your time in five places: new GitHub projects,
+*Show HN* posts, YouTube videos that Hacker News rated highly (the idea behind [HackerTube](https://hackertube.org)),
+trending Hugging Face models and apps, and Product Hunt launches. All free, with no account or key.
+
+* **Chosen for you.** Popularity, your interests from **Settings**, the topics in today's news, the stories you saved and
+  your votes decide the order. Each card says *why* it is there.
+* **A mix.** One topic or one kind of thing can't fill the list.
+* **Cleaned up.** Projects with thousands of stars but almost no forks (often bought stars), Apple-only apps, cracks and
+  cheats, and pages that aren't in English are left out.
+* **History.** *History* lists every earlier day, *Marked useful* keeps your favourites, and the search box looks through
+  all of it. **Show me more** adds four extra picks to today.
+* **Private.** The choosing happens on your PC. The sites only see the same general searches from everyone, never your
+  interests, votes or history, which stay in `%APPDATA%\DailyBrief\picks.json`.
 
 ## Watchlist signals
 
@@ -249,6 +270,7 @@ A bot can only have one receiver, so other tools that poll the same bot stop rec
 * Market prices come from Yahoo Finance's public data and can be delayed.
 * Watchlist signals depend on the same free Yahoo data, which has no guarantee: if Yahoo changes it, scans can fail until the code is updated.
 * Big jumps uses Yahoo's free stock screener. If Yahoo refuses it, the app falls back to Yahoo's ready-made gainer lists, which can miss some small companies. Notifications only arrive while the app or its desktop widget is open. The "with Widget" installer can start the widget when you sign in to Windows.
+* Daily picks are ranked by popularity and word matching, not tested by anyone. Check a project before you install it.
 * The installer isn't code-signed yet, which is why Windows asks before running it.
 
 ## Contributing
