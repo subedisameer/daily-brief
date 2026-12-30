@@ -233,6 +233,30 @@ class Running(unittest.TestCase):
         self.assertGreaterEqual(time.monotonic() - t0, 0.28)
 
 
+class Quitting(unittest.TestCase):
+    def test_quit_ends_the_app_while_a_window_is_still_open(self):
+        d = folder()
+        page = [sys.executable, "-c", "import time; time.sleep(60)"]  # stands in for a window that stays open
+
+        def window(url, folder, widget=False):
+            w = app.subprocess.Popen(page)
+            app.windows.append(w)
+            return w
+        with mock.patch.object(app, "open_window", window), mock.patch.object(app, "fetch_feed", feed_ok), \
+                mock.patch.object(signals.SignalStore, "run_jumps"), mock.patch.object(app.recommend.Recommender, "due", return_value=False), \
+                mock.patch.object(app, "close_windows", lambda real=app.close_windows: real(0.2)):
+            t = threading.Thread(target=app.main, args=(["--port", "18765", "--data", str(d)],), daemon=True)
+            t.start()
+            for _ in range(100):
+                if app.windows and app.already_running(18765):
+                    break
+                time.sleep(.05)
+            app.LOCAL.post("http://127.0.0.1:18765/api/quit", json={}, headers={"X-Daily-Brief": "1"}, timeout=5)
+            t.join(10)
+        self.assertFalse(t.is_alive())
+        self.assertIsNotNone(app.windows.pop().wait(5))
+
+
 class Numbers(unittest.TestCase):
     def bars(self, closes, quoted, **meta):
         return {"meta": {"regularMarketPrice": 110, "regularMarketTime": quoted, **meta}, "timestamp": [100, 200, 300],

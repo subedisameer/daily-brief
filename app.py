@@ -720,6 +720,18 @@ def find_app_browser() -> str | None:
 
 
 WIDGET_SIZE = (380, 600)
+windows: list[subprocess.Popen] = []  # the windows this copy opened (they use the app's own browser profiles)
+
+
+def close_windows(grace: float = 3) -> None:
+    """After Quit: a window normally closes itself. Close what is left, such as the widget, which can't work
+    without the app."""
+    end = time.monotonic() + grace
+    while time.monotonic() < end and any(w.poll() is None for w in windows):
+        time.sleep(0.1)
+    for w in windows:
+        if w.poll() is None:
+            w.terminate()
 
 
 def screen_size() -> tuple[int, int]:
@@ -745,8 +757,11 @@ def open_window(url: str, folder: Path, widget: bool = False) -> subprocess.Pope
             place, profile = ["--window-size=1320,880"], folder / "window"
         # This window only ever shows the app's own page on this PC, so it runs without any proxy, extension
         # (VPN extensions included) or account sync. Your normal browser windows and their settings are not touched.
-        return subprocess.Popen([exe, f"--app={url}", *place, f"--user-data-dir={profile}", "--no-first-run",
-                                 "--no-default-browser-check", "--no-proxy-server", "--disable-extensions", "--disable-sync"])
+        proc = subprocess.Popen([exe, f"--app={url}", *place, f"--user-data-dir={profile}", "--no-first-run",
+                                 "--no-default-browser-check", "--no-proxy-server", "--disable-extensions", "--disable-sync",
+                                 "--hide-crash-restore-bubble"])
+        windows.append(proc)
+        return proc
     webbrowser.open(url)
     return None
 
@@ -858,11 +873,15 @@ def main(argv: list[str] | None = None) -> int:
     proc = None if args.no_window else open_window(url, folder, widget=args.widget)
     try:
         if proc is not None:
-            proc.wait()  # the app window closed...
-            # ...but some browsers hand the window to another process and exit at once, so only
-            # stop once the page has also stopped checking in.
+            while proc.poll() is None and not stop.is_set():
+                stop.wait(1)
+            # The window closed, or Quit was pressed. Some browsers hand the window to another process and
+            # exit at once, so without a Quit only stop once the page has also stopped checking in.
             wait_until_idle(stop, 90)
+            quit_pressed = stop.is_set()
             quit_app()
+            if quit_pressed:
+                close_windows()
         elif args.no_window:
             while not stop.is_set():
                 stop.wait(1)
