@@ -11,7 +11,7 @@ on:
         description: "Version, e.g. 1.2.0"
         required: true
       publish:
-        description: "Publish it on the releases page (off: keep it as a draft that only you can see)"
+        description: "Publish it on the releases page (off: only build and test it, and keep the installers with this run)"
         type: boolean
         default: true
 
@@ -96,10 +96,17 @@ jobs:
           "Before: $($old.app) '$($old.version)'. After: '$($new.version)'. Saved story: '$saved'. Widgets: $($widgets.Count), with the new settings: $(@($widgets | Where-Object { $_.CommandLine -match '--no-proxy-server' }).Count). Listening: $($apps.Count)"
           if ($new.version -ne "${{ steps.v.outputs.version }}" -or $saved -ne "Saved in 1.0.0" -or $widgets.Count -ne 1 -or $widgets[0].CommandLine -notmatch "--no-proxy-server" -or $apps.Count -ne 1) { throw "The update did not go well" }
 
+      - name: Keep the installers with this run
+        uses: actions/upload-artifact@v4
+        with:
+          name: DailyBrief-${{ steps.v.outputs.version }}
+          path: dist/installers/*.exe
+          retention-days: 30
+
       - name: Publish the release
+        if: github.event_name == 'push' || inputs.publish
         uses: softprops/action-gh-release@v2
         with:
-          draft: ${{ github.event_name != 'push' && !inputs.publish }}
           target_commitish: ${{ github.sha }}
           tag_name: v${{ steps.v.outputs.version }}
           name: Daily Brief ${{ steps.v.outputs.version }}
