@@ -13,10 +13,11 @@ What each ticker gets (daily closes, EMAs 9/21/50/200):
   * The EMA line that would cancel the call, the next earnings date, the analyst target, and the
     latest headlines with a simple keyword tone (good / bad), which is a guess, not a judgement.
 
-How much to trust the signals (10 years, 55 large and mid caps, next 20 trading days versus a
-random day): a 9 EMA crossing above the 21 EMA did about 1.1 points better; a pullback to the
-21 EMA and a close below the 50 EMA had almost no edge; a 9 EMA crossing below the 21 EMA did
-about 0.5 points worse. Treat them as a shortlist of what to look at, not as buy and sell orders.
+How much to trust the signals: ten years of prices for 350 large US companies that were well known in
+2016, each signal compared with all these stocks on the same day, over the next 20 trading days. None
+of the signals did better or worse than the rest: every difference was 0.1 points or less. The trend
+showed risk instead: the worst 1 in 20 stocks marked Down lost 15% or more, of those marked Up 11%.
+So treat them as a list of what to look at, not as buy and sell orders.
 
 Command line (works without the desktop app, e.g. from Windows Task Scheduler):
   python signals.py --lists mylists.txt              # print the report
@@ -48,6 +49,7 @@ NO_ANSWER = "Yahoo Finance did not answer. Is the PC online?"
 CRYPTO = {"BTC", "ETH", "SOL", "XRP", "DOGE", "ADA", "AVAX", "LINK", "LTC", "DOT", "BNB", "SUI", "HYPE"}
 BUCKETS = ["Act: entry signal", "Caution: exit/trim signal", "Wait for earnings",
            "Watch: setting up or catalyst soon", "No signal"]
+HEADINGS = {BUCKETS[0]: "Turning up", BUCKETS[1]: "Turning down", BUCKETS[2]: "Wait for earnings"}
 
 GOOD_WORDS = ["upgrade", "upgraded", "upgrades", "beats", "beat estimates", "tops estimates", "raises guidance",
               "raised guidance", "raises outlook", "record", "surges", "soars", "jumps", "rallies", "approval",
@@ -201,6 +203,7 @@ class Yahoo:
         tgt = (fd.get("targetMeanPrice") or {}).get("raw")
         px = (fd.get("currentPrice") or {}).get("raw")
         if tgt and px:
+            out["target"] = tgt
             out["target_upside"] = round((tgt / px - 1) * 100, 1)
             out["analysts"] = (fd.get("numberOfAnalystOpinions") or {}).get("raw")
             out["rating"] = fd.get("recommendationKey")
@@ -360,8 +363,24 @@ def call(row: dict) -> str:
 # ----------------------------------------------------------------------------
 # Scan
 # ----------------------------------------------------------------------------
-def scan(lists: dict[str, list[str]], workers: int = 8, with_news: bool = True, progress=None, each=None) -> dict:
-    """`each(ticker, bars, meta)` gets every ticker's prices, for other pages that need them (buy_ideas.py)."""
+EVENTS_DAYS = 3  # earnings dates and analyst targets change slowly: ask again after this many days
+
+
+def events_fresh(ev, today: date) -> bool:
+    """Is a kept answer still good? Not when it is old, or when the earnings date is near (they do get moved)."""
+    try:
+        if (today - date.fromisoformat(ev["seen"])).days not in range(EVENTS_DAYS):
+            return False
+        return not ev.get("earnings") or ev["seen"] == today.isoformat() or (date.fromisoformat(ev["earnings"]) - today).days > 5
+    except (TypeError, KeyError, ValueError):
+        return False
+
+
+def scan(lists: dict[str, list[str]], workers: int = 8, with_news: bool = True, progress=None, each=None,
+         known: dict | None = None) -> dict:
+    """`each(ticker, bars, meta)` gets every ticker's prices, for other pages that need them (buy_ideas.py).
+    `known` keeps earnings dates and analyst targets between scans, which saves about a third of the requests."""
+    known = {} if known is None else known
     tick2lists: dict[str, list[str]] = {}
     for name, ts in lists.items():
         for t in ts:
@@ -379,7 +398,14 @@ def scan(lists: dict[str, list[str]], workers: int = 8, with_news: bool = True, 
             row = dict(ticker=sym, lists=tick2lists[sym], name=meta.get("longName") or meta.get("shortName") or sym,
                        type=meta.get("instrumentType", ""), currency=meta.get("currency", "USD"), **analyse(bars))
             if row["type"] in ("EQUITY", "ETF"):
-                row.update(yh.events(sym))
+                ev = known.get(sym)
+                if not events_fresh(ev, today):
+                    ev = {**yh.events(sym), "seen": today.isoformat()}
+                    if len(ev) > 1:  # an empty answer is asked for again next time
+                        known[sym] = ev
+                row.update({k: v for k, v in ev.items() if k not in ("seen", "target")})
+                if ev.get("target") and row.get("price"):
+                    row["target_upside"] = round((ev["target"] / row["price"] - 1) * 100, 1)
             row["bucket"] = bucket(row, today)
             if each:
                 try:
@@ -731,15 +757,15 @@ def row_line(r: dict) -> str:
 def text_report(res: dict, top: int = 10) -> str:
     c = res["counts"]
     lines = [f"Watchlist signals ({res['tickers']} tickers)",
-             f"{c[BUCKETS[0]]} entry · {c[BUCKETS[1]]} exit/trim · {c[BUCKETS[2]]} wait for earnings · {c[BUCKETS[3]]} watch"]
+             f"{c[BUCKETS[0]]} turning up · {c[BUCKETS[1]]} turning down · {c[BUCKETS[2]]} wait for earnings · {c[BUCKETS[3]]} watch"]
     for b in BUCKETS[:3]:
         grp = [r for r in res["rows"] if r["bucket"] == b][:top]
         if grp:
             lines.append("")
-            lines.append(b.split(":")[0].upper())
+            lines.append(HEADINGS[b].upper())
             lines += [f"- {row_line(r)}" for r in grp]
     lines.append("")
-    lines.append("Signals only, never trades. EMA signals have a small edge at best: check the news first.")
+    lines.append("Signals only, never trades. In our 10-year test no signal beat simply holding the same stocks: check the news first.")
     return "\n".join(lines)
 
 
@@ -769,6 +795,7 @@ class SignalStore:
     def __init__(self, folder: Path):
         self.lists_path = folder / "watchlists.json"
         self.result_path = folder / "signals.json"
+        self.events_path = folder / "signal_events.json"
         self.lock = threading.Lock()
         self.busy = False
         self.progress = (0, 0)
@@ -811,11 +838,18 @@ class SignalStore:
 
         def go():
             try:
-                res = scan(self.lists, with_news=with_news, progress=lambda d, t: setattr(self, "progress", (d, t)), each=self.each)
+                try:
+                    known = json.loads(self.events_path.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    known = {}
+                known = {t: v for t, v in known.items() if t in {t for l in self.lists.values() for t in l}} if isinstance(known, dict) else {}
+                res = scan(self.lists, with_news=with_news, progress=lambda d, t: setattr(self, "progress", (d, t)), each=self.each,
+                           known=known)
                 if not res["rows"]:  # keep the last good scan, and try again later
                     raise RuntimeError(NO_ANSWER)
                 self.result = res
                 write_text(self.result_path, json.dumps(res, default=str))
+                write_text(self.events_path, json.dumps(known))
                 if after:
                     after(res)
             except Exception as exc:

@@ -7,14 +7,13 @@
   "interests": [
     {
       "label": "Summits",
-      "weight": 3,
+      "weight": 2,
       "words": [
         "G20",
         "G-20",
         "G7",
         "G-7",
         "BRICS",
-        "summit",
         "Davos",
         "World Economic Forum",
         "OPEC",
@@ -23,7 +22,9 @@
         "World Bank",
         "Jackson Hole",
         "COP30",
-        "COP31"
+        "COP31",
+        "leaders' summit",
+        "World Trade Organization"
       ]
     },
     {
@@ -50,7 +51,18 @@
         "ECB",
         "Bank of England",
         "RBI",
-        "Nepal Rastra Bank"
+        "Nepal Rastra Bank",
+        "Fed officials",
+        "Fed minutes",
+        "Fed meeting",
+        "FOMC",
+        "rate hikes",
+        "rate rise",
+        "rate rises",
+        "bond yields",
+        "BOJ",
+        "Bank of Japan",
+        "Rastra Bank"
       ]
     },
     {
@@ -77,7 +89,10 @@
         "crypto",
         "IPO",
         "sell-off",
-        "rally"
+        "rally",
+        "selloff",
+        "Treasuries",
+        "futures"
       ]
     },
     {
@@ -117,7 +132,11 @@
         "IMF",
         "World Bank",
         "debt",
-        "deficit"
+        "deficit",
+        "economy",
+        "jobless",
+        "consumer prices",
+        "trade talks"
       ]
     },
     {
@@ -127,15 +146,17 @@
         "startup",
         "startups",
         "funding",
-        "raises",
-        "raised",
         "series a",
         "series b",
         "series c",
         "seed round",
         "venture",
         "unicorn",
-        "VC"
+        "VC",
+        "raises $",
+        "seed funding",
+        "pre-seed",
+        "startup's"
       ]
     },
     {
@@ -190,11 +211,14 @@
         "robots",
         "robotics",
         "humanoid",
-        "drone",
-        "drones",
         "autonomous",
         "self-driving",
-        "actuator"
+        "actuator",
+        "drone maker",
+        "delivery drone",
+        "delivery drones",
+        "drone delivery",
+        "commercial drones"
       ]
     },
     {
@@ -221,7 +245,14 @@
         "zero-day",
         "malware",
         "CVE",
-        "exploit"
+        "data breach",
+        "hackers",
+        "hacker",
+        "cyberattack",
+        "cyberattacks",
+        "cyber attack",
+        "vulnerabilities",
+        "exploited"
       ]
     },
     {
@@ -235,7 +266,9 @@
         "Bangladesh",
         "Pakistan",
         "Sri Lanka",
-        "South Asia"
+        "South Asia",
+        "NEPSE",
+        "Rastra Bank"
       ]
     },
     {
@@ -247,17 +280,18 @@
         "mathematics",
         "mathematician",
         "theorem",
-        "proof",
-        "fusion",
-        "particle"
+        "mathematical proof",
+        "nuclear fusion",
+        "fusion reactor",
+        "fusion energy",
+        "particle physics",
+        "particle accelerator"
       ]
     }
   ],
   "muted": [
-    "deals",
     "deal of the day",
     "% off",
-    "discount",
     "coupon",
     "promo code",
     "black friday",
@@ -288,7 +322,25 @@
     "red carpet",
     "re:^(the )?\\d+ best ",
     "re:^best .+ (for|to buy|of 20\\d\\d)",
-    "re:\\b(today'?s|this week'?s) (deals|nyt)"
+    "re:\\b(today'?s|this week'?s) (deals|nyt)",
+    "re:\\b(best|top|early|holiday|laptop|tv|phone|amazon|walmart|weekend|clearance|new year'?s?|boxing day) deals\\b",
+    "re:\\bdeals? (on|under|from) (?!.*\\b(trade|tariff))",
+    "re:\\b(save|get|take) (up to )?[$£€]\\d[\\d,]* off\\b",
+    "re:\\b(drops?|falls?|down) to (just |only )?[$£€]\\d[\\d,.]* (at|on) \\w+",
+    "re:\\bstock price, news, quote\\b",
+    "re:^yahoo finance - ",
+    "re:\\b(better|best|smartest|top|cheap|no-brainer) .{0,60}\\bstocks?\\b.{0,20}\\b(to (buy|own|hold)|for 20\\d\\d|right now|with \\$)",
+    "re:\\bstocks? (to|you should|i'?d|i'?m) (buy|buying|own|watch closely|eyeing)\\b",
+    "re:\\bi'?m (calling it|buying|eyeing)\\b",
+    "re:\\bif you('d| had)? invested \\$",
+    "re:\\bshould you buy\\b",
+    "re:\\bprice prediction\\b",
+    "re:\\bwhere will .+ be in \\d+ years?\\b",
+    "re:\\bscholarships?\\b.*\\b(fully funded|apply|applications?|eligib\\w+)\\b",
+    "re:\\b(fully funded|get ready to apply|enrol now|how to apply|apply now)\\b",
+    "re:\\bfree online courses?\\b",
+    "gold medal",
+    "gold cup"
   ],
   "markets": [
     {

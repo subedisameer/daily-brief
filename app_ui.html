@@ -557,6 +557,8 @@ function sigCard(r) {
     ${news ? `<ul class="sig-news">${news}</ul>` : ""}
   </article>`;
 }
+// What the groups are called on screen. The scan's own names stay as they are, so saved scans keep working.
+const SIG_HEAD = { "Act: entry signal": "Turning up: fresh entry signal", "Caution: exit/trim signal": "Turning down: fresh exit or trim signal" };
 function renderSignals() {
   if (!sig) { $("#content").innerHTML = `<div class="banner">Loading signals…</div>`; loadSignals(); return; }
   const res = sig.result, names = Object.keys(sig.lists);
@@ -565,7 +567,7 @@ function renderSignals() {
   let html = `<div class="panel"><div class="sig-head"><div><b>${names.length ? `${names.length} watchlists, ${new Set(Object.values(sig.lists).flat()).size} tickers` : "No watchlists yet"}</b>`;
   if (res) {
     const c = res.counts;
-    html += `<div class="sig-counts"><span>${c["Act: entry signal"]} entry</span><span>${c["Caution: exit/trim signal"]} exit or trim</span><span>${c["Wait for earnings"]} wait for earnings</span><span>${c["Watch: setting up or catalyst soon"]} watch</span></div>`;
+    html += `<div class="sig-counts"><span>${c["Act: entry signal"]} turning up</span><span>${c["Caution: exit/trim signal"]} turning down</span><span>${c["Wait for earnings"]} wait for earnings</span><span>${c["Watch: setting up or catalyst soon"]} watch</span></div>`;
   }
   html += `</div><div class="controls">`;
   if (names.length) html += `<select class="btn" id="sig-filter"><option value="">All lists</option>${names.map((n) => `<option ${n === sigList ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
@@ -587,11 +589,11 @@ function renderSignals() {
     for (const b of buckets) {
       const grp = rows.filter((r) => r.bucket === b);
       if (!grp.length) continue;
-      html += `<h2>${esc(b)} (${grp.length})</h2>` + grp.map(sigCard).join("");
+      html += `<h2>${esc(SIG_HEAD[b] || b)} (${grp.length})</h2>` + grp.map(sigCard).join("");
     }
     if (res.failed.length) html += `<p class="note">No data for: ${esc(res.failed.join(", "))}.</p>`;
   }
-  html += `<p class="note">How much to trust these: over 10 years on 55 stocks, a 9 EMA crossing above the 21 EMA did about 1 point better than a random day over the next 20 trading days, and a close below the 50 EMA predicted almost nothing. Use the signals as a shortlist, check the news and earnings dates, and size small. The news tone is a keyword guess. Prices are from Yahoo Finance and can be delayed. Nothing here places trades.</p>`;
+  html += `<p class="note">How much to trust these: in ten years of prices for 350 large US companies that were well known in 2016, none of the signals did better than the other stocks on the same day over the next 20 trading days (every difference was 0.1 points or less). The trend showed risk, not direction: the worst 1 in 20 stocks marked Down lost 15% or more, of those marked Up 11%. So use this as a list of what to look at, check the news and earnings dates, and size small. The news tone is a keyword guess. Prices are from Yahoo Finance and can be delayed. Nothing here places trades.</p>`;
   $("#content").innerHTML = html;
 }
 async function openSignalsDialog() {

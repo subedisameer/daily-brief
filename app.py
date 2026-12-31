@@ -37,7 +37,6 @@ import argparse
 import hashlib
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -55,7 +54,7 @@ import requests
 # Installed builds (PyInstaller) unpack the data files into sys._MEIPASS.
 HERE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 sys.path.insert(0, str(HERE))
-from daily_brief import Item, cluster_items, fetch_feed, same_story, tokens  # noqa: E402
+from daily_brief import Item, fetch_feed  # noqa: E402
 import ai  # noqa: E402
 import buy_ideas  # noqa: E402
 import portfolio_daily  # noqa: E402
@@ -63,6 +62,7 @@ import recommend  # noqa: E402
 import signals  # noqa: E402
 import winutil  # noqa: E402
 from impact import Impact, ai_prompt, verdict  # noqa: E402
+from ranking import Ranker, rank_sections  # noqa: E402
 from storage import write_text  # noqa: E402
 
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) daily-brief-app/2.0"
@@ -72,11 +72,6 @@ VERSION = (HERE / "version.txt").read_text(encoding="utf-8").strip() if (HERE / 
 OFFLINE_RETRY = timedelta(minutes=2)
 # What "Restore defaults" in the Settings window resets. Watchlist, Telegram and alert settings have their own window, and the Groq key stays.
 SETTINGS_WINDOW = ("interests", "muted", "hours", "refresh_minutes", "ai_model", "groq_model", "markets")
-FUNDING_RE = re.compile(
-    r"\b(?:raises?|raised|secures?|secured|bags|lands|closes|nabs|gets)\s+(?:an?\s+|its\s+)?(?:new\s+)?"
-    r"((?:US)?[$€£₹]\s?[\d.,]+\s*(?:million|billion|mn|bn|[mbk])?|(?:rs\.?|inr|npr)\s?[\d.,]+\s*(?:crore|lakh|million|billion|cr)?)",
-    re.I,
-)
 
 
 # ----------------------------------------------------------------------------
@@ -93,12 +88,23 @@ def data_dir(override: str | None) -> Path:
     return d
 
 
+def default_mark(value) -> str:
+    """A short fingerprint of a settings value, to recognise the lists earlier versions came with."""
+    return hashlib.sha1(json.dumps(value, ensure_ascii=False).encode("utf-8")).hexdigest()[:12]
+
+
+# Saving the Settings window stores the interest and muted lists even when you changed nothing. A stored list that is
+# still an earlier version's default is dropped, so that you get the better defaults of this one.
+EARLIER_DEFAULTS = {"interests": {"c34d92f8d383"}, "muted": {"1a3b60578ea5"}}
+
+
 class Store:
     """Read, saved and hidden stories plus your own settings, kept in state.json."""
 
     def __init__(self, folder: Path):
         self.path = folder / "state.json"
         self.lock = threading.Lock()
+        self.version = 0  # goes up with every change, so the ranked brief knows when it is out of date
         self.defaults = json.loads((HERE / "app_settings.json").read_text(encoding="utf-8"))
         self.state = {"read": [], "hidden": [], "saved": {}, "settings": {}}
         if self.path.exists():
@@ -113,6 +119,11 @@ class Store:
                 except OSError:
                     pass
 
+        mine = self.state["settings"]
+        for k, marks in EARLIER_DEFAULTS.items():
+            if k in mine and default_mark(mine[k]) in marks:
+                del mine[k]
+
     def settings(self) -> dict:
         merged = dict(self.defaults)
         merged.update(self.state.get("settings") or {})
@@ -120,6 +131,7 @@ class Store:
         return merged
 
     def save(self) -> None:
+        self.version += 1
         self.state["read"] = self.state["read"][-5000:]
         self.state["hidden"] = self.state["hidden"][-5000:]
         write_text(self.path, json.dumps(self.state, ensure_ascii=False))
@@ -148,6 +160,9 @@ class Store:
                            "signals_telegram_token", "signals_telegram_chat", "signals_telegram_on", "portfolio_list",
                            "jumps_min_pct", "jumps_min_price", "jumps_min_volume", "jumps_notify", "portfolio_notify"}
                 s["settings"].update({k: v for k, v in new.items() if k in allowed})
+                for k in EARLIER_DEFAULTS:
+                    if k in s["settings"] and s["settings"][k] == self.defaults.get(k):
+                        del s["settings"][k]  # unchanged: keep following the app's own list
                 if "groq_api_key" in new:  # "" removes it; the key is kept only in this PC's state.json
                     key = str(new["groq_api_key"] or "").strip()
                     if key:
@@ -163,96 +178,6 @@ class Store:
 
 
 # ----------------------------------------------------------------------------
-# Scoring, tags and noise filter
-# ----------------------------------------------------------------------------
-def word_pattern(word: str) -> re.Pattern:
-    flags = 0 if (word.isupper() and len(word) <= 5) else re.I  # "AI", "GDP": exact case only
-    left = r"\b" if word[:1].isalnum() else ""
-    right = r"\b" if word[-1:].isalnum() else ""
-    return re.compile(left + re.escape(word) + right, flags)
-
-
-class Ranker:
-    def __init__(self, settings: dict):
-        self.groups = []
-        for g in settings.get("interests", []):
-            pats = [word_pattern(w) for w in g.get("words", []) if w.strip()]
-            try:
-                weight = float(g.get("weight", 1))
-            except (TypeError, ValueError):
-                weight = 1.0  # a mistyped weight must not stop the whole brief
-            self.groups.append((g.get("label", "?"), weight, pats))
-        self.muted = []
-        for m in settings.get("muted", []):
-            m = m.strip()
-            if not m:
-                continue
-            try:
-                if m.startswith("re:"):
-                    self.muted.append((m[3:], re.compile(m[3:], re.I)))
-                else:
-                    self.muted.append((m, re.compile(word_pattern(m).pattern, re.I)))
-            except re.error:
-                continue  # a broken pattern typed in Settings is skipped, not fatal
-
-    def tags(self, text: str) -> tuple[list[str], float]:
-        found, boost = [], 0.0
-        for label, weight, pats in self.groups:
-            if any(p.search(text) for p in pats):
-                found.append(label)
-                boost += weight
-        return found, min(boost, 6.0)
-
-    def noise(self, title: str) -> str | None:
-        for label, pat in self.muted:
-            if pat.search(title):
-                return label
-        return None
-
-
-def story_id(link: str) -> str:
-    return hashlib.sha1(link.encode("utf-8")).hexdigest()[:14]
-
-
-IMPACT_BOOST = 2.5  # market-moving events rank higher
-
-
-def build_story(cl, section: str, edition: str, ranker: Ranker, now: datetime, hours: int, weights: dict,
-                impact: Impact | None = None) -> dict:
-    lead = cl.lead
-    text = " ".join([lead.title, lead.summary] + [i.title for i in cl.items])
-    tags, boost = ranker.tags(text)
-    outlets = len(cl.sources)
-    age_h = max(0.0, (now - cl.newest).total_seconds() / 3600)
-    source_w = max(weights.get(s, 0) for s in cl.sources)
-    score = 3.0 * (outlets - 1) + boost + source_w + 2.0 * max(0.0, 1 - age_h / max(hours, 1))
-    m = FUNDING_RE.search(lead.title)
-    funding = m.group(1).strip() if m else None
-    if funding and "Startups" not in tags:
-        tags.append("Startups")
-    pid = impact.match(lead.title, *[i.title for i in cl.items if i is not lead]) if impact else None
-    if pid:
-        score += float(impact.by_id[pid].get("weight", IMPACT_BOOST))
-    return {
-        "id": story_id(lead.link),
-        "title": lead.title,
-        "link": lead.link,
-        "source": lead.source,
-        "summary": lead.summary,
-        "published": cl.newest.isoformat(),
-        "outlets": outlets,
-        "also": [{"source": i.source, "link": i.link} for i in cl.items if i is not lead],
-        "tags": tags,
-        "funding": funding,
-        "score": round(score, 2),
-        "section": section,
-        "edition": edition,
-        "noise": ranker.noise(lead.title),
-        "impact": pid,
-    }
-
-
-# ----------------------------------------------------------------------------
 # Fetching the brief
 # ----------------------------------------------------------------------------
 class Brief:
@@ -265,6 +190,9 @@ class Brief:
         self.failed_at: datetime | None = None  # last refresh that got no answer from any source
         self.raw: dict | None = None  # fetched items, so settings changes re-rank without refetching
         self.impact = Impact(HERE / "impact_playbooks.json")
+        self.ranking = threading.Lock()  # one ranking at a time; the second caller gets the same result
+        self.rank_key: tuple | None = None
+        self.rank_data: dict = {}
         if cache_path.exists():
             try:
                 self.raw = self._raw_from_json(json.loads(cache_path.read_text(encoding="utf-8")))
@@ -309,7 +237,7 @@ class Brief:
             except Exception as exc:  # one odd feed must not cost you all the others
                 return [], f"{type(exc).__name__}: {str(exc)[:90]}"
 
-        with ThreadPoolExecutor(max_workers=12) as pool:
+        with ThreadPoolExecutor(max_workers=24) as pool:
             results = list(pool.map(one, jobs))
 
         # A source that fails this time keeps its last good headlines (still inside the time window),
@@ -397,44 +325,51 @@ class Brief:
                 t.join()
 
     def ranked(self) -> dict:
+        """The brief as the window shows it. Kept until the news, your settings or your story marks change, because
+        the window and the widget both ask every minute."""
         with self.lock:
             raw = self.raw
         if raw is None:
             return {"empty": True, "busy": self.busy}
-        settings = self.store.settings()
-        ranker = Ranker(settings)
         self.impact.reload()  # picks up edits to impact_playbooks.json without a restart
-        now = datetime.now(timezone.utc)
-        hours = raw["hours"]
-        state = self.store.state
-        hidden = set(state["hidden"])
+        key = (id(raw), self.store.version, self.impact.mtime)
+        with self.ranking:
+            if self.rank_key != key:
+                self.rank_data, self.rank_key = self._rank(raw), key
+            data = self.rank_data
+        age = datetime.now(timezone.utc) - raw["fetched"]
+        return {**data, "busy": self.busy, "age_minutes": int(age.total_seconds() // 60)}
+
+    def _rank(self, raw: dict) -> dict:
+        ranker = Ranker(self.store.settings())
+        with self.store.lock:
+            hidden, read = set(self.store.state["hidden"]), list(self.store.state["read"][-3000:])
+            saved = list(self.store.state["saved"].values())
+        was_read = set(read)
         sections, noise, everything = [], [], []
-        for sec in raw["sections"]:
-            stories = [build_story(cl, sec["title"], sec["edition"], ranker, raw["fetched"], hours, raw["weights"],
-                                   self.impact)
-                       for cl in cluster_items(sec["items"])]
+        for sec, stories in zip(raw["sections"], rank_sections(raw["sections"], ranker, raw["fetched"], raw["hours"],
+                                                               raw["weights"], self.impact)):
             keep = []
             for s in stories:
-                if s["id"] in hidden:
+                ids = s.pop("ids")
+                if hidden.intersection(ids):
                     continue
+                if s["id"] not in was_read and was_read.intersection(ids):
+                    read.append(s["id"])  # you read this event under another outlet's headline
                 (noise if s["noise"] else keep).append(s)
-            keep.sort(key=lambda s: -s["score"])
             sections.append({"edition": sec["edition"], "title": sec["title"], "top": sec["top"],
                              "more": sec["more"], "stories": keep[: sec["top"] + sec["more"]]})
             everything.extend(keep)
+        everything.sort(key=lambda s: -s["score"])
 
         # Top today: the highest-ranked stories overall, at most 3 per section (and 2 for geopolitics),
-        # so a busy section cannot crowd out the rest.
-        # The same event can sit in two briefs (a Fed decision in Business and in Economy): show it once.
-        top, per_sec, picked = [], {}, []
-        for s in sorted(everything, key=lambda s: -s["score"]):
+        # so a busy section cannot crowd out the rest. An event that several sections report shows once.
+        top, per_sec, shown = [], {}, set()
+        for s in everything:
             cap = 2 if "geopolit" in s["section"].lower() else 3
-            if per_sec.get(s["section"], 0) >= cap:
+            if s["event"] in shown or per_sec.get(s["section"], 0) >= cap:
                 continue
-            toks = tokens(s["title"])
-            if any(same_story(toks, t) for t in picked):
-                continue
-            picked.append(toks)
+            shown.add(s["event"])
             per_sec[s["section"]] = per_sec.get(s["section"], 0) + 1
             top.append(s)
             if len(top) >= 12:
@@ -443,7 +378,7 @@ class Brief:
         # What it means: the market-moving events of the day, each once, most important first.
         # Two headlines about the same kind of event (two BOJ-hike stories) show once: the higher-ranked.
         events, ev_seen = [], set()
-        for s in sorted(everything, key=lambda s: -s["score"]):
+        for s in everything:
             if not s["impact"] or s["impact"] in ev_seen:
                 continue
             ev_seen.add(s["impact"])
@@ -453,13 +388,11 @@ class Brief:
         used = {s["impact"] for s in everything + noise if s["impact"]}
         playbooks = {pid: self.impact.public(pid) for pid in used}
         return {
-            "empty": False, "busy": self.busy,
-            "events": events, "playbooks": playbooks, "disclaimer": self.impact.disclaimer,
-            "us_markets": self.impact.us_markets,
-            "fetched": raw["fetched"].isoformat(), "age_minutes": int((now - raw["fetched"]).total_seconds() // 60),
-            "hours": hours, "feeds_ok": raw["feeds_ok"], "feeds_total": raw["feeds_total"], "health": raw["health"],
+            "empty": False, "events": events, "playbooks": playbooks, "disclaimer": self.impact.disclaimer,
+            "us_markets": self.impact.us_markets, "fetched": raw["fetched"].isoformat(),
+            "hours": raw["hours"], "feeds_ok": raw["feeds_ok"], "feeds_total": raw["feeds_total"], "health": raw["health"],
             "timezone": raw["timezone"], "editions": raw["editions"], "sections": sections, "top": top,
-            "noise": noise, "read": state["read"][-3000:], "saved": list(state["saved"].values()),
+            "noise": noise, "read": read, "saved": saved,
         }
 
 

@@ -45,7 +45,7 @@ There is no AI rewriting the news. Every headline and excerpt is the publisher's
 | **My portfolio** | After every US market close, a short-term and a long-term view of each stock, fund and coin you own, the top 3 things to look at, the risks of the whole mix and what is coming up in the next two weeks, with one Windows notification a day. Plus only the news that matters: earnings, filings, analyst and management changes, deals, legal news and big moves. |
 | **Big jumps** | Every stock on Nasdaq, NYSE or NYSE American that is up 25% or more today on a green candle, with the headlines that explain the move. A Windows notification pops up for each new one, and a Telegram message if you set that up. |
 | **Buy ideas** | The strongest stock of each of your watchlists, with a six-month chart, any chart formation from the last three sessions highlighted in color, and the price below which the idea is wrong. |
-| **Watchlist signals** | Paste or import your watchlists and get EMA trend and timing signals, the latest headlines and upcoming earnings for every ticker, sorted into *entry*, *exit or trim*, *wait for earnings* and *watch*. It scans itself after every US market close and can send the result to your own Telegram bot. Free: no account, API key or AI. |
+| **Watchlist signals** | Paste or import your watchlists and get EMA trend and timing signals, the latest headlines and upcoming earnings for every ticker, sorted into *turning up*, *turning down*, *wait for earnings* and *watch*. It scans itself after every US market close and can send the result to your own Telegram bot. Free: no account, API key or AI. |
 | **Telegram bot** | Send `/brief` to the bot in a private chat or a group and get the headlines with links about a minute later. |
 | **PDF briefs** *(optional)* | Three printable PDFs (Technology; Business, Finance & Startups; Economy & World), built by GitHub Actions on demand. |
 
@@ -110,9 +110,10 @@ For every ticker the scan reads two years of daily prices from Yahoo Finance and
 | **Call** | *Buy-watch*, *Hold*, *Hold, don't chase*, *Trim-watch*, *Wait* or *Avoid for now*, with the EMA level that would cancel it. |
 | **Catalysts** | The next earnings date (names reporting within 3 days move to *Wait for earnings*), the average analyst target, and the latest headlines with a simple good / bad keyword tone. |
 
-**How much to trust it.** Over 10 years on 55 large and mid caps, a 9 EMA crossing above the 21 EMA did about
-1 point better than buying on a random day over the next 20 trading days; a close below the 50 EMA predicted almost
-nothing. The signals are a shortlist of what to look at, not buy and sell orders, and the app never places trades.
+**How much to trust it.** In ten years of prices for 350 large US companies that were well known in 2016, none of these
+signals did better than the other stocks on the same day over the next 20 trading days: every difference was 0.1 points or
+less. The trend showed risk, not direction: the worst 1 in 20 stocks marked *Down* lost 15% or more, of those marked *Up* 11%.
+The signals are a list of what to look at, not buy and sell orders, and the app never places trades.
 
 **Automation.** While the app or the desktop widget is open, the scan runs once after every US close (or every weekday
 at a time you choose), about a minute for 400 tickers. To get it on your phone, create a bot with **@BotFather**, then

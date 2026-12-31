@@ -125,10 +125,13 @@
       "title": "US Federal Reserve cuts interest rates",
       "when": [
         "(?-i:\\bFed\\b)|Federal Reserve|\\bFOMC\\b",
-        "\\b(cuts?|cutting|lower\\w*|slash\\w*|reduc\\w*|eas(e|es|ed|ing))\\b"
+        "\\b(cuts?|cutting|lower\\w*|slash\\w*|reduc\\w*|eas(e|es|ed|ing))\\b",
+        "\\b(rates?|interest|borrowing|cuts?|cutting)\\b"
       ],
       "unless": [
-        "\\b(holds?|held|keeps?|kept|leaves?|left|pauses?)\\s+(\\w+\\s+){0,2}(rates?|interest|policy|steady|unchanged)\\b|\\b(unchanged|on hold|fewer cuts|no cuts?|no hurry|rules? out|pushes? back)\\b"
+        "\\b(holds?|held|keeps?|kept|leaves?|left|pauses?)\\s+(\\w+\\s+){0,2}(rates?|interest|policy|steady|unchanged)\\b|\\b(unchanged|on hold|fewer cuts|no cuts?|no hurry|rules? out|pushes? back)\\b",
+        "\\b(yields?|stocks?|shares|gold|dollar|bitcoin|futures)\\b.{0,30}\\b(lower|eas(e|es|ed|ing)|reduc\\w*)\\b",
+        "\\b(hikes?|hiked|hiking|job cuts|cuts? jobs|staff)\\b"
       ],
       "likely": [
         "The dollar weakens and US Treasury yields fall, most of all the 2-year.",
@@ -200,7 +203,8 @@
         "\\b(rates?|interest|borrowing|hikes?|hiked|hiking)\\b"
       ],
       "unless": [
-        "\\b(holds?|held|keeps?|kept|leaves?|left|pauses?)\\s+(\\w+\\s+){0,2}(rates?|interest|policy|steady|unchanged)\\b|\\b(unchanged|on hold|fewer cuts|no cuts?|no hurry|rules? out|pushes? back)\\b"
+        "\\b(holds?|held|keeps?|kept|leaves?|left|pauses?)\\s+(\\w+\\s+){0,2}(rates?|interest|policy|steady|unchanged)\\b|\\b(unchanged|on hold|fewer cuts|no cuts?|no hurry|rules? out|pushes? back)\\b",
+        "\\bbreather\\b"
       ],
       "likely": [
         "The dollar strengthens and US Treasury yields rise.",
@@ -374,7 +378,9 @@
         "\\b(Nepal Rastra Bank|NRB|Nepal's central bank)\\b",
         "\\b(monetary policy|policy rate|interest rates?|CRR|repo|rates?|lending|loans?)\\b"
       ],
-      "unless": [],
+      "unless": [
+        "\\b(exchange rates?|foreign (currency|exchange))\\b"
+      ],
       "likely": [
         "Nepali bank loan and deposit rates follow within one to three months.",
         "A lower policy rate usually lifts the NEPSE share index, a higher one weighs on it.",
@@ -466,7 +472,8 @@
         "\\b(rates?|interest|borrowing|cuts?|cutting)\\b"
       ],
       "unless": [
-        "\\b(holds?|held|keeps?|kept|leaves?|left|pauses?)\\s+(\\w+\\s+){0,2}(rates?|interest|policy|steady|unchanged)\\b|\\b(unchanged|on hold|fewer cuts|no cuts?|no hurry|rules? out|pushes? back)\\b"
+        "\\b(holds?|held|keeps?|kept|leaves?|left|pauses?)\\s+(\\w+\\s+){0,2}(rates?|interest|policy|steady|unchanged)\\b|\\b(unchanged|on hold|fewer cuts|no cuts?|no hurry|rules? out|pushes? back)\\b",
+        "\\b(deficits?|spending|staff|jobs|forecasts?|growth)\\b"
       ],
       "likely": [
         "That country's currency weakens a little and its bond yields fall.",
@@ -793,11 +800,11 @@
       "id": "oil_spike",
       "title": "Oil prices surge or OPEC+ cuts supply",
       "when": [
-        "\\b(oil|crude|Brent|WTI|OPEC\\+?)\\b",
-        "\\b(surges?|soars?|jumps?|spikes?|rall(y|ies|ied)|climbs?|highest|cuts? (output|production|supply)|production cuts?|output cuts?|supply cuts?|supply shock)\\b"
+        "\\b(oil|crude|Brent|WTI)\\b[^,;:]{0,45}\\b(surges?|soars?|jumps?|spikes?|rall(y|ies|ied)|climbs?|rises?|gains?|highest|supply shock)\\b|\\b(surge|jump|spike|rise|rally|highest)\\b.{0,20}\\b(oil|crude|Brent)\\b|\\bOPEC\\+?.{0,50}\\b(cuts?|output cuts?|production cuts?|supply cuts?)\\b|\\b(oil|crude)\\b.{0,25}\\b(production|output|supply) cuts?\\b|\\bcuts? (oil|crude) (output|production|supply)\\b"
       ],
       "unless": [
-        "\\b(falls?|fell|slumps?|plunges?|tumbles?|lowest|drops?|raises? output|boosts? output)\\b"
+        "\\b(oil|crude|Brent|WTI|prices?)\\b.{0,30}\\b(falls?|fell|slumps?|plunges?|tumbles?|lowest|drops?|eases?|slips?|retreats?)\\b|\\b(raises? output|boosts? output|palm oil|olive oil|cooking oil|edible oil|heating oil)\\b",
+        "\\b(output|production|exports?|demand|imports?|quota)\\b.{0,20}\\b(rises?|climbs?|jumps?|surges?|gains?)\\b"
       ],
       "likely": [
         "Petrol, diesel and cooking gas prices rise after a few weeks.",
@@ -1130,7 +1137,9 @@
         "\\b(banks?|banking|lender)\\b",
         "\\b(collaps\\w*|fail\\w*|runs?|rescu\\w*|bailout|insolven\\w*|seiz\\w*|crisis|contagion|deposit flight|takeover by regulators)\\b"
       ],
-      "unless": [],
+      "unless": [
+        "\\b(World Bank|Rastra Bank|central bank|West Bank|power bank|food bank|blood bank|Development Bank|bank account|bank holiday)\\b"
+      ],
       "likely": [
         "Bank shares fall broadly, smaller and regional banks the most.",
         "Money moves to safety: government bonds and gold rise, yields fall.",
@@ -1189,7 +1198,9 @@
         "\\b(bitcoin|crypto\\w*|ether(eum)?|stablecoin|Binance|Coinbase|token)\\b",
         "\\b(crash\\w*|plung\\w*|hack\\w*|collaps\\w*|liquidat\\w*|tumbl\\w*|sell-?off|bans?|depeg\\w*|insolven\\w*|exploit\\w*|wiped out)\\b"
       ],
-      "unless": [],
+      "unless": [
+        "\\b(didn['’]t|did not|doesn['’]t|not) (affect|impact)\\w*|\\bunaffected\\b|\\b(unsuccessful|foiled|thwarted)\\b"
+      ],
       "likely": [
         "Forced selling of borrowed positions (liquidations) makes the fall bigger within hours.",
         "Crypto-linked shares such as Coinbase and Strategy fall with it.",
@@ -1396,7 +1407,8 @@
         "\\b(Iran|Israel|Russia|Ukraine|Taiwan|China|Middle East|Hormuz|Red Sea|Houthi\\w*|Gulf|Saudi|India|Pakistan|North Korea|Venezuela)\\b"
       ],
       "unless": [
-        "\\b(ceasefire|peace (deal|talks|agreement)|truce)\\b"
+        "\\b(ceasefire|peace (deal|talks|agreement)|truce)\\b",
+        "\\b(trade|price|bidding|culture|streaming|talent) wars?\\b|\\bcyber|\\bhack\\w*|\\b(union|workers|pilots|cricket|film|box office|house prices?|heart attack)\\b"
       ],
       "likely": [
         "Safe havens rise: gold, US Treasuries, the dollar, the Swiss franc and often the yen.",
@@ -1507,7 +1519,9 @@
         "\\bgold\\b",
         "\\b(record|all-time high|fresh high|new high|tops? \\$?[\\d,]+)\\b"
       ],
-      "unless": [],
+      "unless": [
+        "\\b(medals?|olympic\\w*|winner|champion\\w*|gold standard)\\b"
+      ],
       "likely": [
         "Usually a sign of worry: about inflation, the dollar, debt or conflict.",
         "Central banks, China's above all, keep buying gold to hold fewer dollars.",
