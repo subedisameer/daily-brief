@@ -173,6 +173,13 @@
   /* My NEPSE shares */
   #nep-text { width: 100%; min-height: 96px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); font: 13px/1.5 Consolas, ui-monospace, monospace; resize: vertical; display: block; }
   #nep-check input { cursor: text; }
+  .card .lbl { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; margin: 10px 0 2px; color: var(--muted); } .card .ai-out { background: var(--bg); border-radius: 8px; padding: 8px 12px; margin-top: 4px; }
+  .shot { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 12px; }
+  .shot canvas { display: block; max-width: 100%; max-height: 420px; border: 1px solid var(--line); border-radius: 8px; cursor: crosshair; touch-action: none; }
+  .shot table { border-collapse: collapse; margin: 8px 0; } .shot th { text-align: left; font-size: 12px; font-weight: 400; color: var(--muted); } .shot td, .shot th { padding: 4px 10px 4px 0; vertical-align: top; }
+  .shot td input:not([type=checkbox]) { width: 104px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font: inherit; font-variant-numeric: tabular-nums; }
+  .shot .said { font-size: 13px; color: var(--muted); }
+  .limits { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 8px 0; font-size: 14px; } .limits input { width: 64px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font: inherit; }
   .nep-checks { list-style: none; margin: 6px 0 0; padding: 0; font-size: 14px; }
   .nep-checks li { display: flex; margin: 3px 0; }
   .nep-checks .mark { flex: none; width: 44px; font-size: 12px; font-weight: 600; line-height: 21px; }
@@ -262,13 +269,13 @@
       <div><label>Auto refresh every</label><select id="set-refresh"><option value="30">30 minutes</option><option value="60">1 hour</option><option value="120">2 hours</option><option value="240">4 hours</option></select></div>
       <div><label>Ollama model <span class="hint">(AI on your PC)</span></label><select id="set-model"></select></div>
     </div>
-    <label>Groq API key <span class="hint">Free AI for "Explain with AI" and the summary. Get your own key at <a href="https://console.groq.com/keys" data-ext>console.groq.com/keys</a> and paste it here. It is saved only on this PC, never in the app's code. With a key, Groq is used instead of Ollama; the story's headline and excerpt are sent to Groq when you press an AI button.</span></label>
+    <label>Groq API key <span class="hint">Free AI for "Explain with AI" and the summary. Get your own key at <a href="https://console.groq.com/keys" data-ext>console.groq.com/keys</a> and paste it here. It is saved only on this PC, never in the app's code. With a key, Groq is used instead of Ollama; the story's headline and excerpt are sent to Groq when you press an AI button. For your NEPSE shares only public facts about the company are sent, never your quantity or cost, and a screenshot only when you choose "Read it with Groq".</span></label>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
       <input type="password" id="set-groq" placeholder="gsk_…" autocomplete="off" spellcheck="false" style="flex:1;min-width:260px">
       <select id="set-groq-model">
         <option value="openai/gpt-oss-120b">GPT-OSS 120B (best)</option>
         <option value="openai/gpt-oss-20b">GPT-OSS 20B (faster)</option>
-        <option value="llama-3.3-70b-versatile">Llama 3.3 70B</option>
+        <option value="qwen/qwen3.8-27b">Qwen 3.8 27B</option>
       </select>
       <button class="btn" type="button" id="set-groq-remove">Remove key</button>
     </div>
@@ -820,15 +827,15 @@ $("#pos-form").addEventListener("submit", async (e) => {
 const rs = (v) => { const n = Math.abs(v).toFixed(0), t = n.slice(-3); let h = n.slice(0, -3), s = ""; while (h.length > 2) { s = "," + h.slice(-2) + s; h = h.slice(0, -2); } return (v <= -0.5 ? "−" : "") + "Rs " + (h ? h + s + "," : "") + t; };
 const plusRs = (v) => (v > 0 ? "+" : "") + rs(v);
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
-let nepText = "", nepSym = "", nepAmt = "", nepSaid = null, nepCheck = null, nepTab = "buys", nepAll = false, nepBin = "";
+let nepText = "", nepSym = "", nepAmt = "", nepSaid = null, nepCheck = null, nepTab = "buys", nepAll = false, nepBin = "", shot = null, nepSays = "";
 async function loadNepse(refresh, force) {
   try { nep = await api("/api/nepse" + (refresh ? "?refresh=1" : "")); } catch { return; }
-  const typing = document.activeElement?.matches?.("#nep-text,#nep-sym,#nep-amt");
+  const typing = document.activeElement?.matches?.("#nep-text,#nep-sym,#nep-amt,.shot input,.limits input");
   if (view === "nepse" && (force || !typing)) render(); else renderNav();
   if (nep.busy) setTimeout(() => loadNepse(false, force), 1500);
 }
 const nepCount = () => (nep?.result?.attention || []).filter((a) => a.rank <= 3).length || "";
-const NEP_LIGHT = { Good: "call-buy", Weak: "call-trim", Early: "call-trim", Fair: "call-hold", Strong: "call-buy", "Falling": "call-trim", "Weak trend": "call-trim", Steady: "call-hold", "Newly listed": "call-hold" };
+const NEP_LIGHT = { Good: "call-buy", Weak: "call-trim", Early: "call-trim", Fair: "call-hold", Strong: "call-buy", "Falling": "call-trim", "Weak trend": "call-trim", "Looks good": "call-buy", "Looks weak": "call-trim", Mixed: "call-hold", Steady: "call-hold", "Newly listed": "call-hold" };
 const nepChip = (v, tail) => v ? `<span class="chip ${NEP_LIGHT[v] || "call-hold"}">${esc(v)}${tail || ""}</span>` : "";
 const scoreChip = (s) => s ? `<span class="chip ${/^Right/.test(s) ? "good" : /^(Wrong|Sold)/.test(s) ? "bad" : ""}">${esc(s)}</span>` : "";
 const nepChecks = (list) => `<ul class="nep-checks">${list.map((c) => `<li><span class="mark ${c.ok === true ? "up" : c.ok === false ? "down" : ""}">${c.ok === true ? "Plus" : c.ok === false ? "Minus" : "Info"}</span><span>${esc(c.text)}</span></li>`).join("")}</ul>`;
@@ -845,11 +852,128 @@ function nepBox() {
       if (s.unread.length) bits.push(`<div class="note" style="margin:6px 0 0">Could not read: ${s.unread.map((u) => `“${esc(u)}”`).join(", ")}</div>`);
     }
   }
-  return `<div class="panel"><b>Paste your broker messages here</b>
-    <div class="note" style="margin:2px 0 8px">Any number at once, old or new, bought or sold. Pasting the same one twice is safe. You can also type what you hold, one per line, like <code>NABIL 100 @ 512.30</code>.</div>
+  return `<div class="panel"><b>Paste your broker messages or a screenshot of your holdings</b>
+    <div class="note" style="margin:2px 0 8px">Any number at once, old or new, bought or sold. Pasting the same one twice is safe. You can also type what you hold, one per line, like <code>NABIL 100 @ 512.30</code>. A screenshot from MeroShare, TMS or your broker's app works too: paste it with Ctrl+V or choose the file.</div>
     <textarea id="nep-text" spellcheck="false" placeholder="BNo.10 Purchased on 2026-12-01 (NABIL 100@512.30,NTC 20@905.00) - BAmt.69624.62&#10;BNo.10 Sold on 2026-12-08 (NTC 20@931.00)">${esc(nepText)}</textarea>
-    <div class="controls" style="margin-top:8px"><button class="btn primary" id="nep-add">Add</button></div>
+    <div class="controls" style="margin-top:8px"><button class="btn primary" id="nep-add">Add</button><label class="btn" for="nep-file" style="cursor:pointer">Add a screenshot</label><input type="file" id="nep-file" accept="image/png,image/jpeg,image/webp" hidden></div>
+    ${shotBox()}
     ${bits.length ? `<div style="margin-top:10px">${bits.join("")}</div>` : ""}</div>`;
+}
+// a screenshot of your holdings: cut it down, read it on this PC, check the table, save
+function shotBox() {
+  if (!shot) return "";
+  const s = shot, off = s.busy ? "disabled" : "";
+  let out = `<div class="shot">`;
+  if (!s.rows) {
+    out += `<div class="note" style="margin:0 0 8px">Drag over the table with your shares, so your name and client code are left out. ${s.cut ? "" : "Without that, the whole picture is read."}</div><canvas id="shot-view"></canvas>
+      <div class="controls" style="margin-top:8px"><button class="btn primary" data-shot="pc" ${off}>${s.busy === "pc" ? "Reading…" : "Read it on this PC"}</button>${ai.groq ? `<button class="btn" data-shot="groq" ${off}>${s.busy === "groq" ? "Reading…" : "Read it with Groq"}</button>` : ""}<button class="btn" data-shot="close" ${off}>Cancel</button></div>
+      <div class="note" style="margin:8px 0 0">On this PC: Windows reads it and nothing is sent anywhere. ${ai.groq ? "With Groq: better for blurry pictures, but the part you marked is sent to Groq with your own key. Groq says it does not keep requests, except up to 30 days when it looks into errors or abuse." : "For blurry pictures you can also add a free Groq key in Settings."} The picture is never saved.</div>`;
+  } else if (!s.rows.length) {
+    out += `<b>No shares found on that picture.</b><div class="note" style="margin:2px 0 8px">Mark only the table, use a sharper or larger screenshot${ai.groq ? ", or read it with Groq" : ""}. You can also type the shares in the box above.</div><div class="controls"><button class="btn primary" data-shot="back">Try again</button><button class="btn" data-shot="close">Cancel</button></div>`;
+  } else {
+    const n = s.rows.filter((r) => r.on).length;
+    out += `<b>Check this against your picture, then save</b><div class="note" style="margin:2px 0 0">Correct anything that was read wrong. The average price is what you paid per share, WACC in MeroShare. Without it the app can't show your profit or your stop. What you save counts as your holding from today.</div>
+      <table><tr><th></th><th>Share</th><th>Quantity</th><th>Average price</th><th></th></tr>${s.rows.map((r, i) => `<tr><td><input type="checkbox" data-row="${i}" data-field="on" ${r.on ? "checked" : ""} aria-label="Save ${esc(r.symbol)}"></td><td><b>${esc(r.symbol)}</b></td><td><input data-row="${i}" data-field="qty" inputmode="decimal" value="${esc(r.qty ?? "")}" aria-label="Quantity of ${esc(r.symbol)}"></td><td><input data-row="${i}" data-field="cost" inputmode="decimal" placeholder="not shown" value="${esc(r.cost ?? "")}" aria-label="Average price of ${esc(r.symbol)}"></td><td class="said">${r.same ? "Already the same in the app." : r.notes.map(esc).join(" ")}</td></tr>`).join("")}</table>
+      ${s.absent.length ? `<div class="note">In the app but not on this picture: ${esc(s.absent.join(", "))}. They stay as they are. If you sold them, paste the sale message.</div>` : ""}
+      <div class="controls"><button class="btn primary" data-shot="save" ${n && !s.busy ? "" : "disabled"}>${s.busy ? "Saving…" : `Save ${plural(n, "share")}`}</button><button class="btn" data-shot="back" ${off}>Read again</button><button class="btn" data-shot="close" ${off}>Cancel</button></div>`;
+  }
+  return out + (s.error ? `<div class="err" style="margin-top:8px">${esc(s.error)}</div>` : "") + `</div>`;
+}
+function drawShot() {
+  const c = $("#shot-view");
+  if (!c || !shot?.img) return;
+  const { img, cut } = shot;
+  c.width = img.width; c.height = img.height;
+  const g = c.getContext("2d");
+  g.drawImage(img, 0, 0);
+  if (!cut) return;
+  g.fillStyle = "rgba(0,0,0,.55)"; g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(img, cut.x, cut.y, cut.w, cut.h, cut.x, cut.y, cut.w, cut.h);
+}
+async function takeShot(file) {
+  if (!file) return;
+  if (!nep) await loadNepse(false);
+  try { shot = { img: await createImageBitmap(file) }; } catch { shot = null; nepSaid = { error: "That file is not a picture the app can open. Use PNG or JPG." }; }
+  if (view === "nepse") render();
+}
+function shotPng() {  // the marked part, enlarged when small: the text reader needs letters of some size
+  const { img, cut } = shot, from = cut || { x: 0, y: 0, w: img.width, h: img.height };
+  const zoom = Math.min(from.w < 1400 ? 2 : 1, 4000 / Math.max(from.w, from.h));
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(from.w * zoom)); c.height = Math.max(1, Math.round(from.h * zoom));
+  const g = c.getContext("2d");
+  g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+  g.imageSmoothingQuality = "high";
+  g.drawImage(img, from.x, from.y, from.w, from.h, 0, 0, c.width, c.height);
+  return c.toDataURL("image/png").split(",")[1];
+}
+document.addEventListener("pointerdown", (e) => {
+  if (e.target.id !== "shot-view" || !shot || shot.busy) return;
+  const c = e.target, spot = (ev) => { const b = c.getBoundingClientRect(); return [Math.min(c.width, Math.max(0, (ev.clientX - b.left) / b.width * c.width)), Math.min(c.height, Math.max(0, (ev.clientY - b.top) / b.height * c.height))]; };
+  const [x0, y0] = spot(e), before = shot.cut;
+  c.setPointerCapture(e.pointerId);
+  c.onpointermove = (ev) => { const [x, y] = spot(ev); shot.cut = { x: Math.round(Math.min(x, x0)), y: Math.round(Math.min(y, y0)), w: Math.round(Math.abs(x - x0)), h: Math.round(Math.abs(y - y0)) }; if (shot.cut.w && shot.cut.h) drawShot(); };
+  c.onpointerup = c.onpointercancel = () => { c.onpointermove = c.onpointerup = c.onpointercancel = null; if (shot.cut !== before && (shot.cut.w < 30 || shot.cut.h < 15)) shot.cut = null; drawShot(); };
+});
+document.addEventListener("change", (e) => { if (e.target.id === "nep-file") takeShot(e.target.files[0]); });
+document.addEventListener("paste", (e) => {
+  const pic = view === "nepse" && [...(e.clipboardData?.files || [])].find((f) => f.type.startsWith("image/"));
+  if (pic) { e.preventDefault(); takeShot(pic); }
+});
+document.addEventListener("input", (e) => {
+  const { row, field } = e.target.dataset;
+  if (row === undefined || !shot?.rows) return;
+  const r = shot.rows[row];
+  if (field === "on") { r.on = e.target.checked; render(); return; }
+  r[field] = e.target.value;
+  if (!r.on) { r.on = true; document.querySelector(`[data-row="${row}"][data-field="on"]`).checked = true; const b = $('[data-shot="save"]'); b.disabled = false; b.textContent = `Save ${plural(shot.rows.filter((x) => x.on).length, "share")}`; }
+});
+document.addEventListener("click", async (e) => {
+  const act = e.target.closest("[data-shot]")?.dataset.shot;
+  if (!act || !shot) return;
+  shot.error = "";
+  if (act === "close") shot = null;
+  else if (act === "back") shot.rows = null;
+  else if (act === "save") {
+    const value = (v) => { const t = String(v ?? "").replace(/,/g, "").trim(); return t === "" ? null : /^\d+(\.\d+)?$/.test(t) && +t > 0 ? +t : NaN; };
+    const picked = shot.rows.filter((r) => r.on), wrong = picked.filter((r) => !value(r.qty) || Number.isNaN(value(r.cost)));
+    if (wrong.length) shot.error = `Check the numbers of ${wrong.map((r) => r.symbol).join(", ")}: the quantity must be a number, the average price a number or empty.`;
+    else {
+      shot.busy = "save"; render();
+      try {
+        nepSaid = await api("/api/nepse/add", { text: picked.map((r) => `${r.symbol} ${value(r.qty)}${value(r.cost) ? " @ " + value(r.cost) : ""}`).join("\n") });
+        shot = null;
+        loadNepse(false, true);
+      } catch (err) { shot.busy = ""; shot.error = err.message; }
+    }
+  } else {
+    const mine = shot;
+    mine.busy = act; render();
+    try {
+      const got = await api("/api/nepse/photo", { image: shotPng(), how: act });
+      mine.rows = got.rows.map((r) => ({ ...r, on: !r.same && !!r.qty })); mine.absent = got.absent;
+    } catch (err) { mine.error = err.message; }
+    mine.busy = "";
+  }
+  render();
+});
+document.addEventListener("click", async (e) => {
+  const sym = e.target.closest("[data-nep-say]")?.dataset.nepSay;
+  if (sym) {
+    nepSays = sym; render();
+    const row = nep.result.rows.find((r) => r.symbol === sym);
+    try { const said = await api("/api/nepse/explain", { symbol: sym }); (nep.result.rows.find((r) => r.symbol === sym) || row).said = said; } catch (err) { row.said = { error: err.message }; }
+    nepSays = ""; render();
+  }
+  if (e.target.id === "nep-limits") {
+    const limits = Object.fromEntries([...document.querySelectorAll(".limits input")].map((i) => [i.name, i.value === "" ? 0 : +i.value]));
+    try { await api("/api/nepse/limits", { limits }); } catch (err) { nepSaid = { error: err.message }; }
+    e.target.blur(); loadNepse(false, true);
+  }
+});
+function nepLimits() {
+  const f = (name, label, unit, max) => `<label>${label} <input type="number" name="${name}" min="0" max="${max}" step="1" value="${nep.limits[name]}"> ${unit}</label>`;
+  return whyList("nep-limits", "Your limits", `<div class="limits">${f("stop", "Stop below your average cost", "%", 100)}${f("share", "Largest share", "% of your NEPSE money", 100)}${f("sector", "Largest sector", "% of your NEPSE money", 100)}${f("days", "Smallest price history", "trading days", 1000)}</div><div class="controls"><button class="btn" id="nep-limits">Save limits</button><span class="note" style="margin:0">0 turns a limit off. These are rules to protect your money, not forecasts.</span></div>`);
 }
 function nepCheckBox() {
   const c = nepCheck;
@@ -863,24 +987,31 @@ function nepCheckBox() {
 const nepNotice = (n) => `<li><span class="chip multi">Notice</span>${n.link ? `<a href="${esc(safeUrl(n.link))}" data-ext="1">${esc(n.title)}</a>` : esc(n.title)}<span class="src" style="color:var(--faint);white-space:nowrap">${esc(shortDay(n.date))}</span></li>`;
 function nepCard(r) {
   if (r.error) return `<div class="card"><b>${esc(r.symbol)}</b> <span class="sig-meta">${qtyText(r.qty)} shares. ${esc(r.error)}</span></div>`;
-  let chips = nepChip(r.state);
+  const k = r.look;
+  let chips = nepChip(k.verdict);
   if (r.gain_pct != null) chips += `<span class="chip ${r.gain_pct >= 0 ? "good" : "bad"}">${signed(r.gain_pct)} after fees</span>`;
   chips += `<span class="chip">${r.weight < 1 ? "Under 1" : r.weight.toFixed(0)}% of your NEPSE money</span>`;
+  if (r.sector) chips += `<span class="chip sec">${esc(r.sector)}</span>`;
   if (r.coming) chips += `<span class="chip multi">Book close ${esc(shortDay(r.coming.close))}</span>`;
   const facts = [["You hold", `${qtyText(r.qty)} worth ${rs(r.value)}`]];
   if (r.avg != null) facts.push(["Average cost", fmtPx(r.avg)], ["Break-even price", fmtPx(r.breakeven)], ["Gain if sold now", `<span class="${upDown(r.gain)}">${plusRs(r.gain)}</span>`]);
+  if (r.earnings?.pe) facts.push(["Price to profit (P/E)", r.earnings.pe.toFixed(0)]);
   const s = r.short, lines = [];
-  if (r.results) lines.push(esc(r.results.text));
   if (r.coming) lines.push(`Book closes on ${esc(shortDay(r.coming.close))} for ${esc(r.coming.text)}.`);
   if (r.bonus.length) lines.push(`Your quantity includes ${r.bonus.map((b) => `${qtyText(b.qty)} bonus shares (${b.pct}%, ${esc(shortDay(b.date))})`).join(" and ")}, added by the app.`);
   if (r.stale) lines.push(`No trading since ${esc(shortDay(r.asof))}.`);
   const news = r.notices.map(nepNotice).join("") + r.news.map((n) => `<li>${n.tone ? `<span class="chip ${n.tone}">${n.tone}</span>` : `<span class="chip">News</span>`}<a href="${esc(safeUrl(n.link))}" data-ext="1">${esc(n.title)}</a><span class="src" style="color:var(--faint);white-space:nowrap">${esc(n.source)} · ${ago(n.published)}</span></li>`).join("");
+  const said = r.said?.error ? `<div class="err">${esc(r.said.error)}</div>` : r.said ? `<div class="lbl" style="margin-top:10px">AI explanation · ${esc(r.said.label)}</div><div class="ai-out">${esc(r.said.text)}</div>` : "";
   return `<article class="card"><div class="chips">${chips}</div>
     <div class="tick">${esc(r.symbol)}<span class="nm">${esc(r.name)}</span><span class="px">${fmtPx(r.price)} <span class="${upDown(r.day)}">${r.day > 0 ? "▲" : r.day < 0 ? "▼" : ""} ${Math.abs(r.day).toFixed(2)}%</span></span></div>
+    <div style="margin-top:4px">${esc(k.line)}</div>
     <div class="facts" style="margin-top:8px">${facts.map(([n, v]) => `<div><div class="n">${n}</div><div class="v">${v}</div></div>`).join("")}</div>
+    ${k.money.length ? `<div class="lbl" style="margin-top:8px">Your limits</div>${nepChecks(k.money)}` : ""}
     ${lines.length ? `<ul class="plain">${lines.map((l) => `<li>${l}</li>`).join("")}</ul>` : ""}
+    ${whyList("k-" + r.symbol, "Why this verdict: trend, sector, profit and price", nepChecks(k.checks))}
     ${s.checks.length ? whyList("n-" + r.symbol, `Trend for days to weeks: ${esc(s.view)}. Show the checks`, checksHtml(s.checks)) : ""}
-    ${news ? `<ul class="sig-news">${news}</ul>` : ""}</article>`;
+    ${news ? `<ul class="sig-news">${news}</ul>` : `<div class="note" style="margin:8px 0 0">No notices in the past 3 weeks and no headlines in the past 2.</div>`}
+    ${said}${ai.available ? `<div class="controls" style="margin-top:8px"><button class="act" data-nep-say="${esc(r.symbol)}" ${nepSays ? "disabled" : ""}>${nepSays === r.symbol ? "Writing…" : said ? "Explain again" : "Explain in plain words"}</button></div>` : ""}</article>`;
 }
 function nepTrade(t, sold) {
   const r = t.result, since = r ? `<span class="chip ${sold ? (r.change < 0 ? "good" : "bad") : (r.change >= 0 ? "good" : "bad")}">${signed(r.change)} since${r.market != null ? `, NEPSE ${signed(r.market)}` : ""}</span>` : "";
@@ -917,6 +1048,8 @@ function renderNepse() {
     const item = (a) => `<li><b class="${a.tone === "good" ? "up" : a.tone === "bad" ? "down" : ""}">${esc(a.symbol)}</b> ${a.link ? `<a href="${esc(safeUrl(a.link))}" data-ext="1">${esc(a.text)}</a>` : esc(a.text)}</li>`;
     const top = res.attention.slice(0, 5), more = res.attention.slice(5);
     html += `<h2>What needs a look</h2><div class="panel">${top.length ? `<ul class="top3">${top.map(item).join("")}</ul>` : "Nothing on your shares needs a look today."}${more.length ? whyList("nep-more", `${more.length} more`, `<ul class="top3" style="margin-top:8px;color:var(--ink)">${more.map(item).join("")}</ul>`) : ""}</div>`;
+    const counts = ["Looks good", "Mixed", "Looks weak"].map((v) => [v, res.rows.filter((r) => r.look?.verdict === v).length]).filter(([, n]) => n);
+    if (res.rows.length) html += `<h2>Your shares</h2><p class="note">${counts.map(([v, n]) => `${n} ${v.toLowerCase()}`).join(", ")}. The verdict adds up five checks on the share. It says how the share looks today, not where the price will go.</p>${nepLimits()}` + res.rows.map(nepCard).join("");
     html += nepCheckBox();
     const list = nepTab === "buys" ? res.buys : res.sales, shown = nepAll ? list : list.slice(0, 6);
     html += `<h2>Right or not</h2><div class="tabs" style="margin-bottom:10px"><button class="btn ${nepTab === "buys" ? "on" : ""}" data-nep-tab="buys">Buys (${res.buys.length})</button><button class="btn ${nepTab === "sales" ? "on" : ""}" data-nep-tab="sales">Sales (${res.sales.length})</button></div>
@@ -924,13 +1057,13 @@ function renderNepse() {
     html += shown.map((x) => nepTrade(x, nepTab === "sales")).join("") || `<div class="note">None yet.</div>`;
     if (list.length > shown.length) html += `<button class="btn" id="nep-all">Show all ${list.length}</button>`;
     html += nepHabits(res.habits);
-    if (res.rows.length) html += `<h2>Your shares</h2>` + res.rows.map(nepCard).join("");
   }
   if (!res) html += nepCheckBox();
   html += nepLog();
-  html += `<p class="note" style="margin-top:16px"><b>How far to trust this.</b> About 60 well-known chart rules and a machine-learning model were tested on about 270 NEPSE shares, every trading day from June 2018 to December 2026. Most showed nothing dependable, including MACD, Supertrend and RSI, so they are left out. One finding held up in every period: a share falling on its own, while NEPSE was not, did about 3% worse than others over the next 3 months. Strong shares (above their 200-day average, near their one-year high) gained the most, but much of that was the whole market rising. These are averages: any single share can do the opposite, and buying and selling once costs about 1%. When so many rules are tested, some look good by luck.</p>
+  html += `<p class="note" style="margin-top:16px"><b>How far to trust this.</b> About 60 well-known chart rules and a machine-learning model were tested on about 270 NEPSE shares, every trading day from June 2018 to December 2026. Most showed nothing dependable, including MACD, Supertrend and RSI, so they are left out. One finding held up in every period: a share falling on its own, while NEPSE was not, did about 3% worse than others over the next 3 months. Strong shares (above their 200-day average, near their one-year high) gained the most, but much of that was the whole market rising. These are averages: any single share can do the opposite, and buying and selling once costs about 1%. When so many rules are tested, some look good by luck. Profit growth, losses, P/E and the sector's last months were tested the same way (results from 2022 to 2026) and none of them dependably picked better shares, so in the verdict they describe the company and predict nothing.</p>
     <p class="note">Your trades stay on this PC (in %APPDATA%\\DailyBrief). Your client code and bank details in the messages are not saved. The app never logs in to TMS or MeroShare. Fees and tax are estimates for ordinary shares, except where your message gives the bill. Prices, notices, results and dividends come from two free projects on GitHub (<a href="https://github.com/Shubhamnpk/yonepse" data-ext="1">yonepse</a> and <a href="https://github.com/binayabaral/nepal-market-data" data-ext="1">nepal-market-data</a>) and can be late or wrong. Not investment advice, and nothing here places trades.</p>`;
   $("#content").innerHTML = html;
+  drawShot();
 }
 document.addEventListener("input", (e) => { if (e.target.id === "nep-text") nepText = e.target.value; else if (e.target.id === "nep-sym") nepSym = e.target.value; else if (e.target.id === "nep-amt") nepAmt = e.target.value; });
 document.addEventListener("submit", async (e) => {
@@ -1380,6 +1513,7 @@ async function openSettings() {
   $("#set-groq").value = "";
   $("#set-groq").placeholder = s.groq_key_set ? `Key saved (${s.groq_key_hint || "hidden"}). Paste a new one to replace it.` : "gsk_…";
   $("#set-groq-model").value = s.groq_model || "openai/gpt-oss-120b";
+  if (!$("#set-groq-model").value) $("#set-groq-model").value = "openai/gpt-oss-120b";  // a model Groq has switched off
   $("#set-groq-remove").hidden = !s.groq_key_set;
   $("#set-groq-state").textContent = s.groq_key_set ? "AI uses Groq." : ai.models.length ? "No Groq key: AI uses Ollama on your PC." : "No AI set up yet: AI buttons are hidden.";
   $("#set-err").textContent = "";

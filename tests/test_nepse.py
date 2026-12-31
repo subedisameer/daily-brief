@@ -10,6 +10,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import app  # noqa: E402
 import nepse  # noqa: E402
+import nepse_look  # noqa: E402
 
 TODAY = date(2026, 12, 31)
 NOW = datetime(2026, 12, 31, 7, 0, tzinfo=timezone.utc)   # 12:45 in Nepal
@@ -224,7 +225,7 @@ class Prices(unittest.TestCase):
 class Companies(unittest.TestCase):
     def test_results_newest_first_against_a_year_before(self):
         def rep(fy, q, profit, sent):
-            return dict(fy=fy, fy_nepali=fy, quarter=q, profit=profit, eps=1, documents=[dict(submitted_date=sent)])
+            return dict(fy=fy, fy_nepali=fy, quarter=q, profit=profit, eps=1, paid_up_capital=profit * 100, documents=[dict(submitted_date=sent)])
         data = [dict(symbol="NTC", reports=[rep("2025-2026", "Third Quarter", 5e7, "2026-05-01"), rep("2026-2027", "First Quarter", 3e7, "2026-11-01"),
                                             rep("2025-2026", "First Quarter", 2e7, "2025-11-01"), dict(fy="2025-2026", quarter=None, profit=1, documents=[])])]
         r = nepse.read_results(data)["NTC"]
@@ -354,6 +355,93 @@ class Desk(unittest.TestCase):
         texts = " ".join(a["text"] for a in self.desk.result["attention"])
         self.assertIn("EDIS", texts)
         self.assertIn("Rs 69,626 is due", texts)
+
+
+    def test_the_verdict_and_the_limits(self):
+        self.desk.add("NABIL 100 @ 1000", NOW)
+        self.desk.run(wait=True, now=NOW)
+        row = self.desk.result["rows"][0]
+        self.assertIn(row["look"]["verdict"], (nepse_look.GOOD, nepse_look.MIXED))
+        self.assertTrue(any("past your 10% stop at 900.00" in c["text"] for c in row["look"]["money"]))
+        first = next(a for a in self.desk.result["attention"] if "stop" in a["text"])
+        self.assertEqual((first["symbol"], first["rank"]), ("NABIL", 2))
+        self.assertTrue(first["text"].startswith("is "))
+        self.desk.set_limits(dict(stop=0, share="x", days=5000, other=1))
+        self.assertEqual(nepse.NepseDesk(self.folder).limits, dict(nepse_look.LIMITS, stop=0))
+        self.desk.run(wait=True, now=NOW)
+        self.assertFalse(any("stop" in c["text"] for c in self.desk.result["rows"][0]["look"]["money"]))
+
+    def test_the_ai_sees_no_private_numbers_and_adds_none(self):
+        self.desk.add("NABIL 137 @ 1234.5", NOW)
+        with self.assertRaises(ValueError):
+            self.desk.explain("NABIL", {})
+        self.desk.run(wait=True, now=NOW)
+        with mock.patch.object(nepse.ai, "generate", return_value=("It trades above its 200-day average. The price will reach 9999 soon.", "Test AI")) as ask:
+            said = self.desk.explain("NABIL", {})
+        for private in ("137", "1234", "1,234", "stop", "% of your"):
+            self.assertNotIn(private, ask.call_args.args[0])
+        self.assertEqual(said["text"], "It trades above its 200-day average.")
+        self.desk.build(NOW)
+        self.assertEqual(self.desk.result["rows"][0]["said"], said)
+        with mock.patch.object(nepse.ai, "generate", return_value=("It goes to 9999.", "Test AI")), self.assertRaises(nepse.ai.AIError):
+            self.desk.explain("NABIL", {})
+
+    def test_a_screenshot_is_read_but_not_saved(self):
+        with mock.patch.object(nepse.holdings_photo, "windows_words", return_value=[dict(t="NABIL", x=0, y=0, w=40, h=12), dict(t="100", x=90, y=0, w=20, h=12)]):
+            got = self.desk.photo(b"\x89PNG\r\n\x1a\nrest", "pc", {}, NOW)
+        self.assertEqual([(r["symbol"], r["qty"]) for r in got["rows"]], [("NABIL", 100)])
+        self.assertFalse(self.desk.used)
+
+
+class Look(unittest.TestCase):
+    def report(self, year, q, profit, eps, capital=1e9, sent="2026-11-01", book=150):
+        return dict(year=year, q=q, fy=str(year), profit=profit, eps=eps, sent=sent, book=book, shares=nepse_look.share_count(profit, capital, eps, q))
+
+    def test_shares_behind_a_report(self):
+        count = nepse_look.share_count
+        self.assertEqual(count(1e8, 1e9, 10, 4), 1e7)       # the year
+        self.assertEqual(count(5e7, 1e9, 10, 2), 1e7)       # half a year, as a yearly rate
+        self.assertEqual(count(5e7, 1e9, 5, 2), 1e7)        # half a year as it is
+        self.assertEqual(count(1e8, 1e9, 1, 4), 1e8)        # shares of Rs 10
+        for wrong in ((1e8, 1e9, 55, 4), (1e8, 0, 10, 4), (1e8, 1e9, None, 4), (1e8, None, 10, 4)):
+            self.assertIsNone(count(*wrong))
+
+    def test_yearly_profit_is_the_last_four_quarters(self):
+        r = [self.report(2026, 1, 4e7, 4), self.report(2025, 4, 1e8, 10), self.report(2025, 1, 2e7, 2)]
+        e = nepse_look.earnings(r, 240.0, 2400.0, "Hydro Power", TODAY)      # 1 crore shares
+        self.assertAlmostEqual(e["eps"], 12)
+        self.assertAlmostEqual(e["pe"], 20)
+        self.assertAlmostEqual(e["pb"], 1.6)
+        more = nepse_look.earnings(r, 240.0, 4800.0, "Hydro Power", TODAY)   # twice as many shares since
+        self.assertAlmostEqual(more["eps"], 6)
+
+    def test_no_pe_from_numbers_that_do_not_fit(self):
+        good, year = self.report(2026, 1, 4e7, 4), self.report(2025, 4, 1e8, 10)
+        for reports, cap in (([self.report(2026, 1, 4e7, 90)], 2400.0), ([good, year], 2400.0), ([year], 24000.0), ([dict(year, sent="2025-11-01")], 2400.0)):
+            e = nepse_look.earnings(reports, 240.0, cap, "Hydro Power", TODAY)
+            self.assertIsNone(e["pe"])
+            self.assertTrue(e["note"])
+        self.assertIsNone(nepse_look.earnings([], 240.0, 2400.0, "", TODAY))
+
+    def test_sector_against_everyone(self):
+        days = [(date(2026, 11, 1) + timedelta(days=i)).isoformat() for i in range(30)]
+        names, series = {}, {}
+        for i in range(12):
+            s, up = f"S{i:02d}", i < 6
+            names[s] = dict(sector="Up" if up else "Down", kind="Equity")
+            series[s] = [[d, 100 + (d if up else -d), 1] for d in range(30)]
+        got = nepse_look.sector_moves({"2026-11": dict(dates=days, series=series)}, names)
+        self.assertEqual((got["Up"]["rising"], got["Down"]["rising"], got[""]["count"]), (100, 0, 12))
+        self.assertGreater(got["Up"]["month"], got[""]["month"])
+        self.assertEqual(nepse_look.sector_moves({}, names), {})
+
+    def test_verdict(self):
+        c = lambda ok, topic: dict(ok=ok, text="", topic=topic)  # noqa: E731
+        self.assertEqual(nepse_look.verdict([c(True, "trend"), c(True, "sector"), c(True, "profit")])[0], nepse_look.GOOD)
+        self.assertEqual(nepse_look.verdict([c(True, "trend"), c(True, "sector"), c(True, "profit"), c(False, "price for its profit")])[0], nepse_look.MIXED)
+        self.assertEqual(nepse_look.verdict([c(False, "falling on its own"), c(True, "profit")])[0], nepse_look.WEAK)
+        self.assertEqual(nepse_look.verdict([c(False, "trend"), c(False, "sector"), c(False, "profit")])[0], nepse_look.WEAK)
+        self.assertEqual(nepse_look.verdict([c(None, "trend")]), (nepse_look.MIXED, "Nothing stands out either way."))
 
 
 class MarketStrip(unittest.TestCase):

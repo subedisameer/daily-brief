@@ -41,6 +41,9 @@ from pathlib import Path
 
 import requests
 
+import ai
+import holdings_photo
+import nepse_look
 import portfolio_daily as pd
 import signals
 from storage import write_text
@@ -302,6 +305,7 @@ class Chart:
         out["fell_with_market"] = fell and out["market_month"] is not None and out["market_month"] <= -3
         out["jumped"] = out["change"] > BIG_DAY
         out["new"] = n < NEW_DAYS
+        out.update(above50=last > self.e50[i], gap50=pd.pct(last, self.e50[i])) if n >= 50 else out.update(above50=None, gap50=None)
         if n >= 200:
             high = max(b["ah"] for b in self.bars[max(0, i - 249):i + 1])
             out.update(above=last > self.e200[i], gap200=pd.pct(last, self.e200[i]), from_high=pd.pct(last, high))
@@ -455,7 +459,8 @@ def read_results(data: list[dict]) -> dict[str, list[dict]]:
             sent = sorted(d["submitted_date"] for d in r.get("documents") or [] if d.get("submitted_date"))
             if not q or not year.isdigit() or r.get("profit") is None or not sent:
                 continue
-            by[(int(year), q)] = dict(fy=r.get("fy_nepali") or r["fy"], q=q, year=int(year), profit=r["profit"], eps=r.get("eps"), book=r.get("net_worth_per_share"), sent=sent[0])
+            by[(int(year), q)] = dict(fy=r.get("fy_nepali") or r["fy"], q=q, year=int(year), profit=r["profit"], eps=r.get("eps"), book=r.get("net_worth_per_share"), sent=sent[0],
+                                       shares=nepse_look.share_count(r["profit"], r.get("paid_up_capital"), r.get("eps"), q))
         if by and x.get("symbol"):
             out[x["symbol"].replace("/", "-")] = [by[k] for k in sorted(by, reverse=True)][:12]
     return out
@@ -468,9 +473,13 @@ def results_view(reports: list[dict], on: str = "9999") -> dict | None:
         return None
     r = seen[0]
     old = next((o for o in seen if (o["year"], o["q"]) == (r["year"] - 1, r["q"])), None)
-    out = dict(r, loss=r["profit"] < 0)
+    out = dict(r, loss=r["profit"] < 0, sure=bool(r.get("shares")))
     names = {1: "first 3 months", 2: "first 6 months", 3: "first 9 months", 4: "full year"}
     text = f"{'Loss' if r['profit'] < 0 else 'Profit'} of {crore(abs(r['profit']))} in the {names[r['q']]} of {r['fy']}"
+    if not out["sure"]:
+        return dict(out, text=text + ". The report's own numbers don't agree with each other, so check it on the company's site.")
+    if not nepse_look.comparable(r, old):
+        old = None
     if old and old["profit"] > 0 and r["profit"] > 0:
         out["growth"] = pd.pct(r["profit"], old["profit"])
         text += f", {r['profit'] / old['profit']:.0f} times as much as a year before" if out["growth"] >= 200 else f", {abs(out['growth']):.0f}% {'more' if out['growth'] >= 0 else 'less'} than a year before"
@@ -603,6 +612,7 @@ class Market:
         self.names: dict[str, dict] = {}
         self.months: dict[str, dict] = {}
         self.charts: dict[str, Chart] = {}
+        self.sectors: dict[str, dict] = {}   # how each sector moved lately
         self.asked: dict[str, datetime] = {}
 
     def fetch(self, url: str) -> requests.Response:
@@ -705,6 +715,7 @@ class Market:
             for s, c in zip(symbols, pool.map(lambda s: self.chart(s, now), symbols)):
                 if c:
                     self.charts[s] = c
+        self.sectors = nepse_look.sector_moves(self.months, self.names)
 
 
 # ----------------------------------------------------------------------------
@@ -735,7 +746,7 @@ def judge_buy(b: dict, market: Market, sales: list[dict]) -> dict:
         e = entry(f)
         out.update(verdict=e["verdict"], checks=list(e["checks"]), result=since(chart, market.charts.get(INDEX), day, b["price"]))
     res = results_view(market.results.get(b["symbol"], []), b["date"])
-    if res and res["loss"]:
+    if res and res["loss"] and res["sure"]:
         out["checks"].append(pd.check(False, f"The company was making a loss: {res['text']}"))
     if b.get("before") and b["price"] < b["before"] * .95 and out["verdict"] == POOR:
         out["checks"].append(pd.check(False, f"You already held it at {b['before']:,.2f} and bought more while it was weak. That makes one weak share a bigger part of your money."))
@@ -841,10 +852,20 @@ def holding(symbol: str, p: dict, market: Market, today: date) -> dict:
     row.update(price=b["c"], day=f["change"], asof=f["day"], facts=f, state=f["state"], short=pd.short_view(chart.bars), value=p["qty"] * b["c"])
     if (today - b["t"]).days > 10:
         row["stale"] = True
+    cap = (market.prices.get(symbol) or {}).get("market_cap")
+    row["earnings"] = nepse_look.earnings(market.results.get(symbol, []), b["c"], cap, row["sector"], today) if info.get("kind") == "Equity" else None
     if p["cost"] is not None and p["qty"] > 0:
         out = row["value"] - trade_fee(row["value"])
         row.update(cost=p["cost"], gain=out - p["cost"], gain_pct=pd.pct(out, p["cost"]), breakeven=break_even(p["cost"], p["qty"]))
     return row
+
+
+def best_since(chart: Chart, row: dict) -> float | None:
+    """The highest close since you bought what you hold now, as a gain on your average cost in %."""
+    if not row.get("avg") or not row.get("since"):
+        return None
+    i = at(chart.bars, date.fromisoformat(row["since"]))
+    return pd.pct(max(chart.a[max(0, i):]), row["avg"])
 
 
 def break_even(cost: float, qty: float) -> float:
@@ -871,7 +892,7 @@ def total(rows: list[dict]) -> dict:
                 gain_pct=gain / cost * 100 if cost else None, costed=len(costed), sectors=sorted(([k, v] for k, v in sectors.items()), key=lambda x: -x[1]))
 
 
-def attention(rows: list[dict], messages: list[dict], states: dict[str, str], odd: dict[str, list[dict]], today: date) -> list[dict]:
+def attention(rows: list[dict], messages: list[dict], states: dict[str, str], odd: dict[str, list[dict]], today: date, lim: dict, told: list[str]) -> list[dict]:
     """What is worth a look today, most urgent first."""
     out = []
 
@@ -909,14 +930,47 @@ def attention(rows: list[dict], messages: list[dict], states: dict[str, str], od
             add(2 if was != FALLING else 4, s, "bad", "is falling on its own while NEPSE is not. In the tests such shares did about 3% worse than others over the next 3 months. Check whether your reason for holding it still stands before buying more.")
         elif was and was != r["state"] and NEW not in (was, r["state"]):
             add(3, s, "good" if r["state"] == STRONG else "bad" if r["state"] == WEAK else "", f"went from {was.lower()} to {r['state'].lower()}.")
-        if r.get("gain_pct") is not None and r["gain_pct"] <= -10:
-            add(3, s, "bad", f"is {abs(r['gain_pct']):.0f}% below what you paid. If you have an exit level for it, check it now.")
-        if r["weight"] >= 25 and len(rows) >= 3:
-            add(5, s, "", f"is {r['weight']:.0f}% of your NEPSE money. A 20% fall in it alone costs {rs(r['value'] * .2)}.")
+        for c in r["look"]["money"] if "look" in r else []:
+            if c["rank"]:
+                add(c["rank"] if s not in told else 4, s, "bad", c["text"][3:])  # without its "It "; urgent only on the first day
         for n in r["notices"][:1]:
             if (today - date.fromisoformat(n["date"])).days <= 3:
                 add(4, s, "", f"notice of {pd.day_name(n['date'])}: {n['title']}", n["link"])
+    good = [r for r in rows if "price" in r and r["qty"] > 0]
+    if len(good) >= 3:
+        big = [r for r in good if lim["share"] and r["weight"] > lim["share"]]
+        if big:
+            names = ", ".join(f"{r['symbol']} {r['weight']:.0f}%" for r in big[:6])
+            add(5, "Size", "", f"{names}: over your limit of {lim['share']:.0f}% of your NEPSE money for one share.")
+        wide = [(n, w) for n, w in total(good)["sectors"] if lim["sector"] and w > lim["sector"]]
+        if wide:
+            names = ", ".join(f"{n} {w:.0f}%" for n, w in wide)
+            add(5, "Sector", "", f"{names}: over your limit of {lim['sector']:.0f}% for one sector.")
     return sorted(out, key=lambda a: a["rank"])
+
+
+def before_buying(chart: Chart, r: dict, lim: dict, held: dict | None, mine: dict | None, amount: float) -> list[dict]:
+    """Your own limits, checked before the money is spent."""
+    out, f, a = [], r["facts"], chart.a
+    if lim["days"] and f["n"] < lim["days"]:
+        out.append(pd.check(False, f"It has {f['n']} trading days of prices. Your minimum is {lim['days']:.0f}."))
+    rise = pd.pct(a[-1], a[-21]) if len(a) > 20 else 0
+    if rise > 20 or (f["gap50"] or 0) > 12:
+        why = f"up {rise:.0f}% in 20 trading days" if rise > 20 else f"{f['gap50']:.0f}% above its 50-day average"
+        out.append(pd.check(False, f"You would be chasing: it is already {why}. This is a common trading rule, not something the tests confirmed."))
+    if held and held.get("avg") and r["price"] < held["avg"] * .98:
+        out.append(pd.check(False, f"You already hold it at {held['avg']:,.2f}. Buying now adds to a falling share, which your rules advise against."))
+    if mine and amount > 0 and mine["value"]:
+        whole = mine["value"] + amount
+        part = ((held["value"] if held else 0) + amount) / whole * 100
+        sec = (dict(mine["sectors"]).get(r["sector"], 0) / 100 * mine["value"] + amount) / whole * 100
+        if lim["share"] and part > lim["share"]:
+            out.append(pd.check(False, f"It would be {part:.0f}% of your NEPSE money. Your limit for one share is {lim['share']:.0f}%."))
+        if lim["sector"] and r["sector"] and sec > lim["sector"]:
+            out.append(pd.check(False, f"{r['sector']} would be {sec:.0f}% of your NEPSE money. Your limit for one sector is {lim['sector']:.0f}%."))
+    if lim["stop"]:
+        out.append(pd.check(None, f"If you buy at {r['price']:,.2f}, your {lim['stop']:.0f}% stop is about {r['price'] * (1 - lim['stop'] / 100):,.2f}."))
+    return out
 
 
 def notification(res: dict) -> tuple[str, str]:
@@ -948,10 +1002,12 @@ class NepseDesk:
         self.openings: dict[str, dict] = saved.get("openings") or {}
         self.states: dict = saved.get("states") or {}     # {'day': ..., 'now': {symbol: state}, 'before': {...}}
         self.notified: str = saved.get("notified") or ""
+        self.limits: dict = nepse_look.limits(saved.get("limits"))
+        self.said: dict[str, dict] = {}   # AI explanations of today, by symbol
 
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        write_text(self.path, json.dumps(dict(messages=self.messages, openings=self.openings, states=self.states, notified=self.notified), ensure_ascii=False))
+        write_text(self.path, json.dumps(dict(messages=self.messages, openings=self.openings, states=self.states, notified=self.notified, limits=self.limits), ensure_ascii=False))
 
     @property
     def used(self) -> bool:
@@ -993,6 +1049,36 @@ class NepseDesk:
                 self.messages = [m for m in self.messages if m["id"] != key]
             self.dirty = True
             self.save()
+
+    def set_limits(self, new: dict) -> None:
+        with self.lock:
+            self.limits = nepse_look.limits({**self.limits, **{k: v for k, v in new.items() if k in nepse_look.LIMITS}})
+            self.dirty = True
+            self.save()
+
+    def photo(self, image: bytes, how: str, settings: dict, now: datetime | None = None) -> dict:
+        """The table on a screenshot, for you to check. Nothing is saved here, not even the picture."""
+        if not self.market.prices:
+            self.market.load(now or datetime.now(timezone.utc), timedelta(hours=12))
+        prices = {s: float(x["ltp"]) for s, x in self.market.prices.items()}
+        mine = {r["symbol"]: dict(qty=r["qty"], avg=r["avg"]) for r in (self.result or {}).get("rows", []) if r["qty"] > 0}
+        return holdings_photo.read(image, how, settings, self.market.known(), prices, mine)
+
+    def known_position(self, symbol: str) -> dict | None:
+        return next((r for r in (self.result or {}).get("rows", []) if r["symbol"] == symbol), None)
+
+    def explain(self, symbol: str, settings: dict) -> dict:
+        """The verdict in plain words by the free AI you set up. It sees public facts only: not your quantity, cost or limits."""
+        row = self.known_position(symbol)
+        if not row or "look" not in row:
+            raise ValueError("Open the page again: that share has no verdict yet.")
+        facts = nepse_look.facts_text(row)
+        text, label = ai.generate(nepse_look.explain_prompt(facts), settings)
+        text = nepse_look.keep_honest(text, facts)
+        if not text:
+            raise ai.AIError("The AI's answer used numbers that are not in the facts, so the app left it out. Try again.")
+        self.said[symbol] = row["said"] = dict(text=text, label=label, day=row["asof"])
+        return row["said"]
 
     def due(self, now: datetime | None = None) -> bool:
         if self.busy or not self.used:
@@ -1057,10 +1143,17 @@ class NepseDesk:
         held.sort(key=lambda r: -r.get("value", 0))
         session = max((r["asof"] for r in held if "asof" in r), default="")
         if session and session != self.states.get("day"):
-            self.states = dict(day=session, before=self.states.get("now") or {}, now={})
+            self.states = dict(day=session, before=self.states.get("now") or {}, now={}, told=self.states.get("stops") or [], stops=[])
         self.states["now"] = {r["symbol"]: r["state"] for r in held if "state" in r}
         judged_sales = [judge_sale(s, mk) for s in sales]
         judged_buys = [judge_buy(b, mk, sales) for b in buys]
+        lim, weights = nepse_look.limits(self.limits), dict(sums["sectors"])
+        for r in held:
+            if "price" in r:
+                r["look"] = nepse_look.look(r, mk.sectors, buys, lim, best_since(mk.charts[r["symbol"]], r), weights.get(r["sector"], 0))
+                said = self.said.get(r["symbol"])
+                r["said"] = said if said and said["day"] == r["asof"] else None
+        self.states["stops"] = [r["symbol"] for r in held if any(c["rank"] for c in (r.get("look") or {}).get("money", []))]
         index = mk.charts.get(INDEX)
         line = ""
         if index and len(index.bars) >= 200:
@@ -1070,7 +1163,8 @@ class NepseDesk:
             r["odd"] = [o for o in odd.get(r["symbol"], []) if r["since"] and o["date"] > r["since"]]
         res = dict(ran_at=now.isoformat(), prices_at=mk.updated, session=session, market=line, total=sums, rows=held, buys=judged_buys, sales=judged_sales,
                    habits=habits(judged_buys, judged_sales, messages),
-                   attention=attention(held + [r for r in rows if r["qty"] <= 0 and r["missing"]], messages, self.states.get("before") or {}, {r["symbol"]: r["odd"] for r in rows}, today))
+                   attention=attention(held + [r for r in rows if r["qty"] <= 0 and r["missing"]], messages, self.states.get("before") or {}, {r["symbol"]: r["odd"] for r in rows}, today,
+                                        lim, self.states.get("told") or []))
         self.result = res
         return res
 
@@ -1108,8 +1202,9 @@ class NepseDesk:
         r = holding(s, dict(qty=0, avg=None, cost=None, since=None, bonus=[], missing=0), mk, now.astimezone(NEPAL).date())
         e = entry(r["facts"])
         checks = [dict(c, text=re.sub(r"^It was ", "It is ", c["text"]).replace("It had just jumped", "It just jumped").replace("It had fallen", "It has fallen").replace("while NEPSE was not", "while NEPSE is not")) for c in e["checks"]]
-        if r["results"]:
-            checks.append(pd.check(False if r["results"]["loss"] else None, r["results"]["text"]))
+        look = nepse_look.share_checks(r, mk.sectors)
+        checks += [pd.check(c["ok"], c["text"]) for c in look if c["topic"] in ("sector", "profit", "price for its profit")]
+        checks += before_buying(mk.charts[s], r, nepse_look.limits(self.limits), self.known_position(s), (self.result or {}).get("total"), amount)
         if r["coming"]:
             checks.append(pd.check(None, f"Book closes on {pd.day_name(r['coming']['close'])} for {r['coming']['text']}. The price is usually cut by the same amount."))
         if amount > 0:
@@ -1121,4 +1216,4 @@ class NepseDesk:
         with self.lock:
             log = [dict(id=m["id"], side=m["side"], date=m["date"], broker=m["broker"], bill=m["bill"], legs=m["legs"]) for m in reversed(self.messages)]
             held = [dict(id=f"held:{s}", symbol=s, **o) for s, o in sorted(self.openings.items())]
-        return dict(busy=self.busy, error=self.error, used=self.used, result=self.result if self.used else None, log=log, held=held)
+        return dict(limits=self.limits, busy=self.busy, error=self.error, used=self.used, result=self.result if self.used else None, log=log, held=held)

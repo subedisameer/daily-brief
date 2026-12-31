@@ -20,6 +20,7 @@ Set-Content -Path "build\version.txt" -Value $Version -Encoding ascii
     --add-data "$root\sources.json;." --add-data "$root\app_settings.json;." `
     --add-data "$root\impact_playbooks.json;." `
     --add-data "$root\icon.ico;." --add-data "$root\assets\icon.png;assets" `
+    --collect-all winrt `
     --distpath dist --workpath build\pyinstaller --specpath build `
     "$root\app.py"
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed" }

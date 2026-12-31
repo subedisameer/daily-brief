@@ -87,6 +87,22 @@ jobs:
           $row = @($n.result.rows)[0]
           $check = Invoke-RestMethod http://127.0.0.1:8799/api/nepse/check -Method Post -Headers $head -Body '{"symbol":"NABIL","amount":"50,000"}'
           "Added $($added.trades) trades, again $($again.trades). Holding $($row.symbol) $($row.qty) at $($row.avg), price $($row.price) of $($row.asof), $($row.state). Buys judged: $(@($n.result.buys).Count). Check: $($check.verdict). Error: '$($n.error)'"
+          "Verdict: $($row.look.verdict). $($row.look.line)"
+          if (-not $row.look.verdict) { throw "The NEPSE verdict is missing" }
+          # screenshots: a clean Windows PC in English has this text reader, a build machine may not
+          $cap = Get-WindowsCapability -Online -Name "Language.OCR~~~en-US~0.0.1.0" -ErrorAction SilentlyContinue
+          "Text reader on this machine: $($cap.State)"
+          if ($cap -and $cap.State -ne "Installed") { Add-WindowsCapability -Online -Name $cap.Name | Out-Null }
+          $server = { Get-NetTCPConnection -LocalPort 8799 -State Listen | Select-Object -First 1 | ForEach-Object { Get-Process -Id $_.OwningProcess } }
+          $was = [math]::Round((& $server).PrivateMemorySize64 / 1MB)
+          $want = @{ NABIL = 100; UPPER = 250; HIDCL = 1200; SHIVM = 55; NTC = 40; CBBL = 18 }
+          foreach ($pic in "meroshare", "wacc") {
+            $image = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\tests\pictures\$pic.png"))
+            $photo = Invoke-RestMethod http://127.0.0.1:8799/api/nepse/photo -Method Post -Headers $head -Body (@{ image = $image; how = "pc" } | ConvertTo-Json)
+            "Picture ${pic}: " + (($photo.rows | ForEach-Object { "$($_.symbol) $($_.qty) @ $($_.cost)" }) -join ", ")
+            foreach ($s in $want.Keys) { if (($photo.rows | Where-Object symbol -eq $s).qty -ne $want[$s]) { throw "Picture ${pic}: $s was read wrong" } }
+          }
+          "Memory of the app: $was MB before the pictures, $([math]::Round((& $server).PrivateMemorySize64 / 1MB)) MB after"
           Invoke-RestMethod http://127.0.0.1:8799/api/quit -Method Post -Headers $head -Body "{}" | Out-Null
           if ($added.trades -ne 3 -or $again.trades -ne 0 -or $row.symbol -ne "NABIL" -or $row.qty -ne 100 -or -not $row.price -or -not $check.verdict) { throw "The NEPSE page did not work" }
           if (-not $app.WaitForExit(20000)) { throw "The app did not stop" }
