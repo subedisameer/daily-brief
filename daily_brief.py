@@ -39,6 +39,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import HRFlowable, KeepTogether, Paragraph, SimpleDocTemplate, Spacer
 
+EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 USER_AGENT = "Mozilla/5.0 (compatible; daily-brief/1.1)"
 NAVY = colors.HexColor("#1f3a5f")
 MUTED = colors.HexColor("#5b6470")
@@ -147,17 +148,26 @@ def fetch_feed(feed: dict, since: datetime, max_items: int) -> tuple[list[Item],
     name, url = feed["name"], feed["url"]
     try:
         parsed = feedparser.parse(load_bytes(url))
+    except requests.exceptions.ProxyError:
+        return [], "the proxy set in this PC's settings did not answer"
     except Exception as exc:  # network errors, 404s, missing files...
         return [], f"{type(exc).__name__}: {str(exc)[:90]}"
     if not parsed.entries:
         return [], "unparseable or empty feed" if parsed.bozo else "feed had no entries"
 
+    now = datetime.now(timezone.utc)
     dated: list[tuple[datetime, object]] = []
     for entry in parsed.entries:
         stamp = entry.get("published_parsed") or entry.get("updated_parsed")
         if not stamp:
             continue  # undated items cannot be proven to be from the last 24 hours
-        dated.append((datetime.fromtimestamp(calendar.timegm(stamp), tz=timezone.utc), entry))
+        try:  # not datetime.fromtimestamp: on Windows it fails for the year-1 dates some feeds send
+            when = EPOCH + timedelta(seconds=calendar.timegm(stamp))
+        except (OverflowError, ValueError):
+            continue
+        if when > now + timedelta(days=1):
+            continue  # a wrong date in the future would keep the story on top for days
+        dated.append((min(when, now), entry))
     dated.sort(key=lambda pair: pair[0], reverse=True)
 
     items: list[Item] = []
@@ -175,6 +185,8 @@ def fetch_feed(feed: dict, since: datetime, max_items: int) -> tuple[list[Item],
             # News search feeds put the publisher at the end: "Headline - Reuters".
             title, publisher = title.rsplit(" - ", 1)
             source = publisher.strip() or name
+            if len(title.split()) < 4 or " + " in title:
+                continue  # a topic page ("Computing", "Israel + Middle East"), not a story
         summary = ""
         if feed.get("summary", True):
             summary = clean_text(entry.get("summary") or entry.get("description") or "")

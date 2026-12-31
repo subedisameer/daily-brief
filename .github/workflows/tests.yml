@@ -1,0 +1,40 @@
+name: Tests
+
+# The app is made for Windows, so the tests run there, plus a real start of the app.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python -m unittest discover tests
+      - name: Start the app and check the proxy settings stay the same
+        shell: pwsh
+        run: |
+          $key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings"
+          function Snapshot { (Get-ItemProperty $key | Select-Object ProxyEnable, ProxyServer, ProxyOverride, AutoConfigURL | ConvertTo-Json) + (netsh winhttp show proxy | Out-String) }
+          $before = Snapshot
+          $app = Start-Process python -ArgumentList "app.py", "--port", "8799", "--data", "testdata" -PassThru
+          Start-Sleep 45
+          $ping = Invoke-RestMethod http://127.0.0.1:8799/api/ping
+          $brief = Invoke-RestMethod http://127.0.0.1:8799/api/brief
+          "Running: $($ping.app). Sources: $($brief.feeds_ok) of $($brief.feeds_total). Top stories: $($brief.top.Count)"
+          $brief.health | Format-Table feed, error
+          if ($ping.app -ne "daily-brief" -or -not $brief.top.Count) { throw "The app did not start properly" }
+          if ((Snapshot) -ne $before) { throw "The proxy settings changed" }
+          Invoke-RestMethod http://127.0.0.1:8799/api/quit -Method Post -Headers @{ "X-Daily-Brief" = "1" } -Body "{}" | Out-Null
+          if (-not $app.WaitForExit(20000)) { throw "The app did not stop" }
+          "Proxy settings unchanged, app stopped."

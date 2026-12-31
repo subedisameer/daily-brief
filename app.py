@@ -40,7 +40,6 @@ from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
-from zoneinfo import ZoneInfo
 
 import requests
 
@@ -50,9 +49,19 @@ sys.path.insert(0, str(HERE))
 from daily_brief import Item, cluster_items, fetch_feed, same_story, tokens  # noqa: E402
 import recommend  # noqa: E402
 import signals  # noqa: E402
+import winutil  # noqa: E402
+from storage import write_text  # noqa: E402
 
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) daily-brief-app/2.0"
 OLLAMA = "http://127.0.0.1:11434"
+# For addresses on this PC only. Python would otherwise send even these through a Windows proxy when one is on.
+LOCAL = requests.Session()
+LOCAL.trust_env = False
+# Written into the installed app by packaging/build.ps1.
+VERSION = (HERE / "version.txt").read_text(encoding="utf-8").strip() if (HERE / "version.txt").exists() else "development copy"
+OFFLINE_RETRY = timedelta(minutes=2)
+# What "Restore defaults" in the Settings window resets. Watchlist, Telegram and alert settings have their own window.
+SETTINGS_WINDOW = ("interests", "muted", "hours", "refresh_minutes", "ai_model", "markets")
 FUNDING_RE = re.compile(
     r"\b(?:raises?|raised|secures?|secured|bags|lands|closes|nabs|gets)\s+(?:an?\s+|its\s+)?(?:new\s+)?"
     r"((?:US)?[$€£₹]\s?[\d.,]+\s*(?:million|billion|mn|bn|[mbk])?|(?:rs\.?|inr|npr)\s?[\d.,]+\s*(?:crore|lakh|million|billion|cr)?)",
@@ -84,9 +93,15 @@ class Store:
         self.state = {"read": [], "hidden": [], "saved": {}, "settings": {}}
         if self.path.exists():
             try:
-                self.state.update(json.loads(self.path.read_text(encoding="utf-8")))
-            except (OSError, ValueError):
-                pass  # a damaged file just starts fresh
+                loaded = json.loads(self.path.read_text(encoding="utf-8"))
+                if not isinstance(loaded, dict):
+                    raise ValueError("not a settings file")
+                self.state.update({k: v for k, v in loaded.items() if k not in self.state or isinstance(v, type(self.state[k]))})
+            except (OSError, ValueError):  # start fresh, but keep the damaged file: it may still hold saved stories
+                try:
+                    self.path.replace(folder / "state.damaged.json")
+                except OSError:
+                    pass
 
     def settings(self) -> dict:
         merged = dict(self.defaults)
@@ -97,9 +112,7 @@ class Store:
     def save(self) -> None:
         self.state["read"] = self.state["read"][-5000:]
         self.state["hidden"] = self.state["hidden"][-5000:]
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.state, ensure_ascii=False), encoding="utf-8")
-        tmp.replace(self.path)
+        write_text(self.path, json.dumps(self.state, ensure_ascii=False))
 
     def apply(self, action: str, body: dict) -> None:
         with self.lock:
@@ -113,9 +126,9 @@ class Store:
                 s["hidden"].extend(i for i in ids if i not in s["hidden"])
             elif action == "unhide":
                 s["hidden"] = [i for i in s["hidden"] if i not in ids]
-            elif action == "save" and body.get("story"):
+            elif action == "save" and (body.get("story") or {}).get("id"):
                 st = body["story"]
-                s["saved"][st["id"]] = {k: st.get(k) for k in ("id", "title", "link", "source", "summary", "published", "tags")}
+                s["saved"][st["id"]] = {k: st.get(k) for k in ("id", "title", "link", "source", "summary", "published", "tags", "edition")}
             elif action == "unsave":
                 for i in ids:
                     s["saved"].pop(i, None)
@@ -126,7 +139,8 @@ class Store:
                            "jumps_min_pct", "jumps_min_price", "jumps_min_volume", "jumps_notify"}
                 s["settings"].update({k: v for k, v in new.items() if k in allowed})
             elif action == "reset_settings":
-                s["settings"] = {}
+                for k in SETTINGS_WINDOW:
+                    s["settings"].pop(k, None)
             else:
                 raise ValueError(f"unknown action {action}")
             self.save()
@@ -147,7 +161,11 @@ class Ranker:
         self.groups = []
         for g in settings.get("interests", []):
             pats = [word_pattern(w) for w in g.get("words", []) if w.strip()]
-            self.groups.append((g.get("label", "?"), float(g.get("weight", 1)), pats))
+            try:
+                weight = float(g.get("weight", 1))
+            except (TypeError, ValueError):
+                weight = 1.0  # a mistyped weight must not stop the whole brief
+            self.groups.append((g.get("label", "?"), weight, pats))
         self.muted = []
         for m in settings.get("muted", []):
             m = m.strip()
@@ -220,7 +238,7 @@ class Brief:
         self.cache_path = cache_path
         self.lock = threading.Lock()
         self.busy = False
-        self.data: dict | None = None
+        self.failed_at: datetime | None = None  # last refresh that got no answer from any source
         self.raw: dict | None = None  # fetched items, so settings changes re-rank without refetching
         if cache_path.exists():
             try:
@@ -257,8 +275,16 @@ class Brief:
             for sec in ed["sections"]:
                 for feed in sec["feeds"]:
                     jobs.append((ed, sec, feed))
+
+        def one(job):
+            feed = job[2]
+            try:
+                return fetch_feed(feed, since, feed.get("max_items", per_feed))
+            except Exception as exc:  # one odd feed must not cost you all the others
+                return [], f"{type(exc).__name__}: {str(exc)[:90]}"
+
         with ThreadPoolExecutor(max_workers=12) as pool:
-            results = list(pool.map(lambda j: fetch_feed(j[2], since, j[2].get("max_items", per_feed)), jobs))
+            results = list(pool.map(one, jobs))
 
         sections, health, ok = [], [], 0
         seen: set[str] = set()
@@ -291,12 +317,25 @@ class Brief:
             "sections": sections, "weights": weights,
         }
         with self.lock:
+            self.failed_at = None if ok else now
+            if not ok and self.raw and any(s["items"] for s in self.raw["sections"]):
+                # No connection: keep the last headlines on screen, and say that no source answered.
+                self.raw = {**self.raw, "feeds_ok": 0, "feeds_total": len(jobs), "health": health}
+                return
             self.raw = raw
-            self.data = None
+        if not ok:
+            return
         try:
-            self.cache_path.write_text(json.dumps(self._raw_to_json(raw), ensure_ascii=False), encoding="utf-8")
+            write_text(self.cache_path, json.dumps(self._raw_to_json(raw), ensure_ascii=False))
         except OSError:
             pass
+
+    def due(self, minutes: int, hours: int) -> bool:
+        """Time to fetch again? After a refresh that reached nothing (no internet yet), every 2 minutes."""
+        now = datetime.now(timezone.utc)
+        if self.failed_at:
+            return now - self.failed_at >= OFFLINE_RETRY
+        return self.raw is None or self.raw.get("hours") != hours or now - self.raw["fetched"] > timedelta(minutes=minutes)
 
     def refresh(self, hours: int, wait: bool) -> None:
         with self.lock:
@@ -309,6 +348,7 @@ class Brief:
                 try:
                     self.fetch(hours)
                 except Exception as exc:  # keep the app alive whatever a feed does
+                    self.failed_at = datetime.now(timezone.utc)
                     print(f"Refresh failed: {exc}", file=sys.stderr)
                 finally:
                     with self.lock:
@@ -374,8 +414,23 @@ class Brief:
 _market_cache: dict = {"at": 0.0, "data": None}
 
 
+def price_and_change(res: dict) -> tuple[float, float | None]:
+    """The latest price and the day's change in percent, from Yahoo's chart data. Futures such as gold and oil
+    often come without daily bars, and today's bar can still be empty."""
+    meta = res["meta"]
+    closes = ((res.get("indicators") or {}).get("quote") or [{}])[0].get("close") or []
+    known = [c for c in closes if c is not None]
+    price = meta.get("regularMarketPrice") or known[-1]
+    if isinstance(meta.get("regularMarketChangePercent"), (int, float)):
+        return price, meta["regularMarketChangePercent"]
+    stamps = res.get("timestamp") or []
+    trading = closes and closes[-1] is None and stamps and (meta.get("regularMarketTime") or 0) >= stamps[-1]
+    before = known if trading else known[:-1]
+    return price, (price / before[-1] - 1) * 100 if before and before[-1] else None
+
+
 def fetch_markets(symbols: list[dict]) -> list[dict]:
-    if _market_cache["data"] is not None and time.time() - _market_cache["at"] < 600:
+    if _market_cache["data"] is not None and time.time() - _market_cache["at"] < _market_cache.get("keep", 600):
         return _market_cache["data"]
 
     def one(m: dict) -> dict:
@@ -385,17 +440,16 @@ def fetch_markets(symbols: list[dict]) -> list[dict]:
                              params={"range": "5d", "interval": "1d"}, headers={"User-Agent": UA}, timeout=10)
             r.raise_for_status()
             res = r.json()["chart"]["result"][0]
-            closes = [c for c in res["indicators"]["quote"][0]["close"] if c is not None]
-            price = res["meta"].get("regularMarketPrice") or closes[-1]
-            prev = closes[-2] if len(closes) >= 2 else res["meta"].get("chartPreviousClose")
-            out.update(price=price, change=(price - prev) / prev * 100 if prev else None)
+            price, change = price_and_change(res)
+            out.update(price=price, change=change)
         except Exception as exc:
             out["error"] = type(exc).__name__
         return out
 
     with ThreadPoolExecutor(max_workers=6) as pool:
         data = list(pool.map(one, symbols))
-    _market_cache.update(at=time.time(), data=data)
+    # no prices at all means no connection: try again in half a minute instead of ten
+    _market_cache.update(at=time.time(), data=data, keep=600 if any("price" in m for m in data) else 30)
     return data
 
 
@@ -404,7 +458,7 @@ def fetch_markets(symbols: list[dict]) -> list[dict]:
 # ----------------------------------------------------------------------------
 def ollama_models() -> list[str]:
     try:
-        r = requests.get(f"{OLLAMA}/api/tags", timeout=2)
+        r = LOCAL.get(f"{OLLAMA}/api/tags", timeout=2)
         r.raise_for_status()
         return [m["name"] for m in r.json().get("models", [])]
     except Exception:
@@ -422,7 +476,7 @@ def ai_summary(stories: list[dict], model: str) -> str:
         "Do not add facts, numbers or names that are not in the items. End each bullet with the item numbers "
         "it uses, like [3] or [2][5]. Start each bullet with '- '.\n\nItems:\n" + "\n".join(lines)
     )
-    r = requests.post(f"{OLLAMA}/api/generate", json={"model": model, "prompt": prompt, "stream": False,
+    r = LOCAL.post(f"{OLLAMA}/api/generate", json={"model": model, "prompt": prompt, "stream": False,
                                                        "options": {"temperature": 0.2}}, timeout=300)
     r.raise_for_status()
     text = r.json().get("response", "")
@@ -451,7 +505,7 @@ def signals_after_scan(store: Store):
             try:
                 signals.send_telegram(s["signals_telegram_token"], s["signals_telegram_chat"], signals.text_report(res))
             except Exception as exc:
-                print(f"Telegram send failed: {exc}")
+                print(f"Telegram send failed: {type(exc).__name__}")  # the full text can hold the bot token
     return after
 
 
@@ -471,7 +525,7 @@ def jumps_alert(store: Store):
             try:
                 signals.send_telegram(s["signals_telegram_token"], s["signals_telegram_chat"], "\n".join(lines))
             except Exception as exc:
-                print(f"Telegram send failed: {exc}")
+                print(f"Telegram send failed: {type(exc).__name__}")  # the full text can hold the bot token
     return alert
 
 
@@ -517,6 +571,14 @@ def make_handler(brief: Brief, store: Store, port: int, on_quit, on_show=None, s
         def do_GET(self):
             if not self._guard():
                 return
+            try:
+                self._get()
+            except ConnectionError:
+                pass  # the window closed before the answer was ready
+            except Exception as exc:
+                self._send(500, {"error": f"{type(exc).__name__}: {exc}"})
+
+        def _get(self):
             url = urlparse(self.path)
             q = parse_qs(url.query)
             if url.path == "/":
@@ -531,7 +593,7 @@ def make_handler(brief: Brief, store: Store, port: int, on_quit, on_show=None, s
                     self._send(404, {"error": "not found"})
             elif url.path == "/api/ping":
                 heartbeat[0] = time.time()
-                self._send(200, {"ok": True, "app": "daily-brief"})
+                self._send(200, {"ok": True, "app": "daily-brief", "version": VERSION})
             elif url.path == "/api/brief":
                 self._send(200, brief.ranked())
             elif url.path == "/api/markets":
@@ -631,6 +693,10 @@ def make_handler(brief: Brief, store: Store, port: int, on_quit, on_show=None, s
                 self._send(400, {"error": str(exc)})
             except requests.RequestException as exc:
                 self._send(502, {"error": f"{type(exc).__name__}"})
+            except ConnectionError:
+                pass  # the window closed before the answer was ready
+            except Exception as exc:  # for example a full disk: say so instead of dropping the connection
+                self._send(500, {"error": f"{type(exc).__name__}: {exc}"})
 
     return Handler
 
@@ -657,39 +723,78 @@ def find_app_browser() -> str | None:
 
 
 WIDGET_SIZE = (380, 600)
+windows: list[subprocess.Popen] = []  # the windows this copy opened (they use the app's own browser profiles)
 
 
-def screen_size() -> tuple[int, int]:
-    try:
-        import ctypes
-        u = ctypes.windll.user32
-        u.SetProcessDPIAware()
-        return u.GetSystemMetrics(0), u.GetSystemMetrics(1)
-    except Exception:
-        return 1920, 1080
+def close_windows(grace: float = 3) -> None:
+    """After Quit: a window normally closes itself. Close what is left, such as the widget, which can't work
+    without the app."""
+    end = time.monotonic() + grace
+    while time.monotonic() < end and any(w.poll() is None for w in windows):
+        time.sleep(0.1)
+    for w in windows:
+        if w.poll() is None:
+            w.terminate()
+
+
+def window_profile(folder: Path, widget: bool) -> Path:
+    return folder / ("widget-window" if widget else "window")  # one each, so both keep their own size
 
 
 def open_window(url: str, folder: Path, widget: bool = False) -> subprocess.Popen | None:
     exe = find_app_browser()
-    if exe:
-        if widget:  # a small window in the top-right corner of the screen
-            w, h = WIDGET_SIZE
-            sw, _ = screen_size()
-            place = [f"--window-size={w},{h}", f"--window-position={max(0, sw - w - 24)},24"]
-            profile = folder / "widget-window"  # own profile, so it keeps its own size and place
-        else:
-            place, profile = ["--window-size=1320,880"], folder / "window"
-        return subprocess.Popen([exe, f"--app={url}", *place, f"--user-data-dir={profile}",
-                                 "--no-first-run", "--no-default-browser-check"])
-    webbrowser.open(url)
-    return None
+    if not exe:
+        webbrowser.open(url)
+        return None
+    profile = window_profile(folder, widget)
+    if winutil.bring_to_front(profile):
+        return None
+    size = WIDGET_SIZE if widget else (1320, 880)
+    # This window only ever shows the app's own page on this PC, so it runs without any proxy, extension
+    # (VPN extensions included) or account sync. Your normal browser windows and their settings are not touched.
+    proc = subprocess.Popen([exe, f"--app={url}", f"--window-size={size[0]},{size[1]}", f"--user-data-dir={profile}",
+                             "--no-first-run", "--no-default-browser-check", "--no-proxy-server", "--disable-extensions",
+                             "--disable-sync", "--hide-crash-restore-bubble"])
+    windows.append(proc)
+    if widget:  # a small window in the top-right corner of the main screen
+        threading.Thread(target=winutil.place_in_corner, args=(profile, WIDGET_SIZE), daemon=True).start()
+    return proc
 
 
 def already_running(port: int) -> bool:
     try:
-        return requests.get(f"http://127.0.0.1:{port}/api/ping", timeout=1).json().get("app") == "daily-brief"
+        return LOCAL.get(f"http://127.0.0.1:{port}/api/ping", timeout=1).json().get("app") == "daily-brief"
     except Exception:
         return False
+
+
+class Server(ThreadingHTTPServer):
+    # On Windows "reuse" lets two programs share one port, and the window then talks to either of them.
+    allow_reuse_address = os.name != "nt"
+
+
+def open_port(port: int) -> tuple[int, Server | None]:
+    """The port of the copy that is already running (and None), or a free port and a new server on it."""
+    for p in range(port, port + 10):
+        if already_running(p):
+            return p, None
+        try:
+            return p, Server(("127.0.0.1", p), None)
+        except OSError:
+            continue  # another program has this port
+    raise SystemExit(f"Ports {port} to {port + 9} are all in use by other programs.")
+
+
+def wait_until_idle(stop: threading.Event, limit: int, step: float = 5) -> None:
+    """Returns once the window hasn't checked in for `limit` seconds. Only counts time the PC is awake, so
+    waking it from sleep doesn't look like a closed window."""
+    seen, idle = heartbeat[0], 0.0
+    while not stop.is_set() and idle < limit:
+        stop.wait(step)
+        if heartbeat[0] != seen:
+            seen, idle = heartbeat[0], 0.0
+        else:
+            idle += step
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -704,14 +809,14 @@ def main(argv: list[str] | None = None) -> int:
     folder = data_dir(args.data)
     store = Store(folder)
     port = args.port or int(store.settings().get("port", 8765))
+    port, server = open_port(port)
     base = f"http://127.0.0.1:{port}/"
     url = base + "widget" if args.widget else base
-    if already_running(port):
+    if server is None:
         open_window(url, folder, widget=args.widget)
         return 0
 
     brief = Brief(Path(args.config), store, folder / "cache.json")
-    server = ThreadingHTTPServer(("127.0.0.1", port), None)
     stop = threading.Event()
 
     def quit_app():
@@ -727,39 +832,59 @@ def main(argv: list[str] | None = None) -> int:
 
     # Fetch now if the cache is missing or old, then again every refresh_minutes.
     def scheduler():
-        while not stop.is_set():
+        def news():
             s = store.settings()
-            hours = int(s.get("hours", 24))
-            stale = brief.raw is None or (datetime.now(timezone.utc) - brief.raw["fetched"]) > timedelta(minutes=int(s.get("refresh_minutes", 60)))
-            if stale or brief.raw.get("hours") != hours:
+            hours, minutes = int(s.get("hours", 24)), int(s.get("refresh_minutes", 60))
+            if brief.due(minutes, hours):
                 brief.refresh(hours, wait=True)
-            if sig.due(str(s.get("signals_time") or "")):
+
+        def scan():
+            if sig.due(str(store.settings().get("signals_time") or "")):
                 sig.run(after=signals_after_scan(store))
+
+        def holdings():
+            s = store.settings()
             sig.run_portfolio(str(s.get("portfolio_list") or ""), max_age_min=int(s.get("refresh_minutes", 60)))
-            sig.run_jumps(s, alert=jumps_alert(store))
+
+        def big_jumps():
+            sig.run_jumps(store.settings(), alert=jumps_alert(store))
+
+        def picks():
             if rec.due():
                 pick_today(rec, brief, store)
+
+        while not stop.is_set():
+            for job in (news, scan, holdings, big_jumps, picks):
+                try:
+                    job()
+                except Exception as exc:  # one failing job must not stop the others, or tomorrow's updates
+                    print(f"{job.__name__} failed: {type(exc).__name__}: {exc}", file=sys.stderr)
             stop.wait(60)
 
     threading.Thread(target=scheduler, daemon=True).start()
     threading.Thread(target=server.serve_forever, daemon=True).start()
     print(f"Daily Brief running at {url}  (close the window or press Ctrl+C to stop)")
 
+    if not args.no_window:
+        for widget in (False, True):  # windows left over from a copy that was stopped, for example by an update
+            winutil.close(window_profile(folder, widget))
     proc = None if args.no_window else open_window(url, folder, widget=args.widget)
     try:
         if proc is not None:
-            proc.wait()  # the app window closed...
-            # ...but some browsers hand the window to another process and exit at once, so only
-            # stop once the page has also stopped checking in.
-            while not stop.is_set() and time.time() - heartbeat[0] < 90:
-                stop.wait(5)
+            while proc.poll() is None and not stop.is_set():
+                stop.wait(1)
+            # The window closed, or Quit was pressed. Some browsers hand the window to another process and
+            # exit at once, so without a Quit only stop once the page has also stopped checking in.
+            wait_until_idle(stop, 90)
+            quit_pressed = stop.is_set()
             quit_app()
+            if quit_pressed:
+                close_windows()
         elif args.no_window:
             while not stop.is_set():
                 stop.wait(1)
         else:  # opened in a normal browser tab: stop a while after the tab is closed
-            while not stop.is_set() and time.time() - heartbeat[0] < 300:
-                stop.wait(5)
+            wait_until_idle(stop, 300)
             quit_app()
     except KeyboardInterrupt:
         quit_app()
@@ -767,4 +892,8 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    code = main()
+    for stream in (sys.stdout, sys.stderr):
+        if stream:  # the installed app has none
+            stream.flush()
+    os._exit(code)  # really stop: a scan still running would keep the app alive in the background for minutes

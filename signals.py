@@ -28,7 +28,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import os
 import re
 import sys
@@ -40,9 +39,12 @@ from pathlib import Path
 
 import requests
 
+from storage import write_text
+
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) daily-brief-signals/1.0"
 YF1 = "https://query1.finance.yahoo.com"
 YF2 = "https://query2.finance.yahoo.com"
+NO_ANSWER = "Yahoo Finance did not answer. Is the PC online?"
 CRYPTO = {"BTC", "ETH", "SOL", "XRP", "DOGE", "ADA", "AVAX", "LINK", "LTC", "DOT", "BNB", "SUI", "HYPE"}
 BUCKETS = ["Act: entry signal", "Caution: exit/trim signal", "Wait for earnings",
            "Watch: setting up or catalyst soon", "No signal"]
@@ -162,7 +164,10 @@ class Yahoo:
             bars.append(dict(t=datetime.fromtimestamp(ts, timezone.utc).date(), o=q["open"][i], h=q["high"][i],
                              l=q["low"][i], c=q["close"][i], v=q["volume"][i]))
         # Yahoo sometimes leaves the latest daily bar empty; fill it from the live quote.
-        if bars and bars[-1]["c"] is None and meta.get("regularMarketPrice"):
+        # Before the market opens that quote is still yesterday's: then the empty bar is dropped below.
+        quoted = meta.get("regularMarketTime")
+        if bars and bars[-1]["c"] is None and meta.get("regularMarketPrice") and (
+                not quoted or datetime.fromtimestamp(quoted, timezone.utc).date() >= bars[-1]["t"]):
             b = bars[-1]
             b["c"] = meta["regularMarketPrice"]
             b["h"] = meta.get("regularMarketDayHigh") or b["c"]
@@ -214,6 +219,10 @@ class Yahoo:
                             published=datetime.fromtimestamp(a["providerPublishTime"], timezone.utc).isoformat(),
                             tone=tone(a.get("title", ""))))
         return out
+
+
+def reason(exc: Exception) -> str:
+    return str(exc) if isinstance(exc, RuntimeError) else f"{type(exc).__name__}: {exc}"
 
 
 def tone(title: str) -> str:
@@ -398,7 +407,7 @@ def scan(lists: dict[str, list[str]], workers: int = 8, with_news: bool = True, 
 # ----------------------------------------------------------------------------
 # My portfolio: only the news that matters for your holdings
 # ----------------------------------------------------------------------------
-LEVERAGED_RE = re.compile(r"\b([2-4])x\b|\bultra(?:pro)?\b", re.I)
+LEVERAGED_RE = re.compile(r"\b([2-4])x\b|\bultra(pro)?\b", re.I)
 FUND_WORDS = {"ETF", "ETFS", "DAILY", "BULL", "BEAR", "LONG", "SHORT", "SHARES", "TARGET", "TRUST", "FUND", "INDEX",
               "T-REX", "REX", "PROSHARES", "DIREXION", "GRANITESHARES", "LEVERAGE", "LEVERAGED", "THE", "USD", "US"}
 ALIASES = {"GOOG": ["google", "alphabet"], "GOOGL": ["google", "alphabet"], "META": ["meta", "facebook"],
@@ -444,6 +453,12 @@ def google_news(query: str, days: int = 3) -> list[dict]:
         out.append(dict(title=title.strip(), source=source.strip(), link=e.get("link", ""),
                         published=datetime(*stamp[:6], tzinfo=timezone.utc).isoformat(), tone=tone(title)))
     return out
+
+
+def leverage(name: str, kind: str = "ETF") -> int:
+    """2 for a 2x fund, 3 for UltraPro and 3x funds, 1 for everything else (Ultra Clean is a company)."""
+    m = LEVERAGED_RE.search(name or "") if kind == "ETF" else None
+    return 1 if not m else int(m.group(1)) if m.group(1) else 3 if m.group(2) else 2
 
 
 def fund_underlying(name: str, ticker: str) -> str | None:
@@ -495,8 +510,7 @@ def portfolio(tickers: list[str], workers: int = 6) -> dict:
         try:
             bars, meta = yh.history(sym)
             name = meta.get("longName") or meta.get("shortName") or sym
-            lev_m = LEVERAGED_RE.search(name)
-            lev = int(lev_m.group(1)) if lev_m and lev_m.group(1) else (2 if lev_m else 1)
+            lev = leverage(name, meta.get("instrumentType") or "ETF")
             under = fund_underlying(name, sym) if lev > 1 else None
             a = analyse(bars) if len(bars) >= 30 else {}
             row.update(name=name, leverage=lev, underlying=under, price=bars[-1]["c"],
@@ -512,7 +526,7 @@ def portfolio(tickers: list[str], workers: int = 6) -> dict:
                 except ValueError:
                     pass
             # News for the company, or for the stock behind a 2x/3x fund.
-            q, qname = under or sym, name
+            q, qname, um = under or sym, name, {}
             if under:
                 try:
                     _, um = yh.history(under) if under.isalpha() and len(under) <= 5 else ([], {})
@@ -520,8 +534,11 @@ def portfolio(tickers: list[str], workers: int = 6) -> dict:
                 except Exception:
                     qname = under
                 row["underlying_name"] = qname
-            keys = company_keys(q, qname) + ([under] if under else [])
-            gq = f'"{company_keys(q, qname)[-1]}" stock' if len(company_keys(q, qname)) > 1 else f"{q} stock"
+            # An index fund behind it (QQQ, SPY): only its ticker, or every "Invesco" headline would count.
+            index_fund = bool(under) and um.get("instrumentType") == "ETF"
+            names = [q] if index_fund else company_keys(q, qname)
+            keys = names + ([under] if under else [])
+            gq = f'"{names[-1]}" stock' if len(names) > 1 else f"{q} stock"
             seen, items = set(), []
             for n in yh.news(q, days=3, n=12) + google_news(gq):
                 why = matters(n["title"], keys)
@@ -530,7 +547,8 @@ def portfolio(tickers: list[str], workers: int = 6) -> dict:
                     n["why"] = why
                     items.append(n)
             order = [k for k, _ in MATTERS]
-            items.sort(key=lambda n: (order.index(n["why"]), n["published"]), reverse=False)
+            items.sort(key=lambda n: n["published"], reverse=True)  # newest first within each reason
+            items.sort(key=lambda n: order.index(n["why"]))
             row["news"] = items[:5]
         except Exception as exc:
             row["error"] = type(exc).__name__
@@ -580,14 +598,17 @@ def big_jumps(min_pct: float = 25, min_price: float = 1, min_volume: int = 300_0
             if attempt:
                 break
     if quotes is None:  # the full-market screener refused us: fall back to Yahoo's ready-made gainer lists
-        quotes = {}
+        quotes, answered = {}, False
         for sid in ("day_gainers", "small_cap_gainers", "aggressive_small_caps"):
             try:
                 j = yh.get(f"{YF1}/v1/finance/screener/predefined/saved", scrIds=sid, count=250)
                 for q in (j["finance"]["result"] or [{}])[0].get("quotes", []):
                     quotes[q["symbol"]] = q
+                answered = True
             except Exception:
                 pass
+        if not answered:  # don't report "no stock jumped" when nobody could be asked
+            raise RuntimeError(NO_ANSWER)
         quotes = [q for q in quotes.values() if (q.get("regularMarketChangePercent") or 0) >= min_pct
                   and q.get("exchange") in MAJOR_EXCHANGES and (q.get("regularMarketPrice") or 0) >= min_price
                   and (q.get("regularMarketVolume") or 0) >= min_volume]
@@ -662,7 +683,7 @@ def notify_windows(title: str, body: str) -> bool:
     )
     env = dict(os.environ, DB_TITLE=title[:120], DB_BODY=body[:400])
     try:
-        subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],
+        subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
                        env=env, timeout=20, capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         return True
     except Exception:
@@ -745,6 +766,7 @@ class SignalStore:
         self.busy = False
         self.progress = (0, 0)
         self.error = ""
+        self.tried: datetime | None = None  # when the last scan started
         self.lists: dict[str, list[str]] = {}
         self.result: dict | None = None
         self.folio: dict | None = None      # last "My portfolio" check
@@ -756,35 +778,40 @@ class SignalStore:
             self.alerted: dict = json.loads(self.alerted_path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             self.alerted = {}
+        if not isinstance(self.alerted, dict):
+            self.alerted = {}
         for path, attr in ((self.lists_path, "lists"), (self.result_path, "result")):
             if path.exists():
                 try:
-                    setattr(self, attr, json.loads(path.read_text(encoding="utf-8")))
+                    loaded = json.loads(path.read_text(encoding="utf-8"))
+                    if isinstance(loaded, dict):
+                        setattr(self, attr, loaded)
                 except (OSError, ValueError):
                     pass
 
     def save_lists(self, lists: dict[str, list[str]]) -> None:
         clean = {str(k)[:60]: parse_tickers(" ".join(v)) for k, v in lists.items()}
         self.lists = {k: v for k, v in clean.items() if v}
-        self.lists_path.write_text(json.dumps(self.lists, indent=1), encoding="utf-8")
+        write_text(self.lists_path, json.dumps(self.lists, indent=1))
 
     def run(self, with_news: bool = True, after=None) -> bool:
         with self.lock:
             if self.busy or not self.lists:
                 return False
             self.busy, self.error, self.progress = True, "", (0, len({t for v in self.lists.values() for t in v}))
+            self.tried = datetime.now(timezone.utc)
 
         def go():
             try:
                 res = scan(self.lists, with_news=with_news, progress=lambda d, t: setattr(self, "progress", (d, t)))
+                if not res["rows"]:  # keep the last good scan, and try again later
+                    raise RuntimeError(NO_ANSWER)
                 self.result = res
-                tmp = self.result_path.with_suffix(".tmp")
-                tmp.write_text(json.dumps(res, default=str), encoding="utf-8")
-                tmp.replace(self.result_path)
+                write_text(self.result_path, json.dumps(res, default=str))
                 if after:
                     after(res)
             except Exception as exc:
-                self.error = f"{type(exc).__name__}: {exc}"
+                self.error = reason(exc)
             finally:
                 self.busy = False
 
@@ -806,18 +833,22 @@ class SignalStore:
             return False
         if max_age_min and self.folio and self.folio.get("list") == name and self.folio.get("tickers") == self.lists[name]:
             age = datetime.now(timezone.utc) - datetime.fromisoformat(self.folio["ran_at"])
-            if age < timedelta(minutes=max_age_min):
+            if age < timedelta(minutes=min(max_age_min, 5) if self.folio.get("error") else max_age_min):
                 return False
         self.folio_busy = True
+        tickers = list(self.lists[name])
 
         def go():
             try:
-                res = portfolio(self.lists[name])
-                res.update(list=name, tickers=list(self.lists[name]))
+                res = portfolio(tickers)
+                if all(r.get("error") for r in res["rows"]):
+                    raise RuntimeError(NO_ANSWER)
+                res.update(list=name, tickers=tickers)
                 self.folio = res
             except Exception as exc:
-                self.folio = dict(ran_at=datetime.now(timezone.utc).isoformat(), rows=[], list=name,
-                                  tickers=[], error=f"{type(exc).__name__}: {exc}")
+                last = self.folio if self.folio and self.folio.get("list") == name else {}
+                self.folio = dict(ran_at=datetime.now(timezone.utc).isoformat(), rows=last.get("rows", []), list=name,
+                                  tickers=tickers, error=reason(exc))
             finally:
                 self.folio_busy = False
 
@@ -832,7 +863,10 @@ class SignalStore:
         now = datetime.now(timezone.utc)
         if not force and self.jumps:
             last = datetime.fromisoformat(self.jumps["ran_at"])
-            if us_market_open(now):
+            if self.jumps.get("error"):
+                if now - last < timedelta(minutes=5):
+                    return False
+            elif us_market_open(now):
                 if now - last < timedelta(minutes=15):
                     return False
             elif last >= last_us_close(now.astimezone()):
@@ -858,12 +892,12 @@ class SignalStore:
                 if fresh:
                     cutoff = (now - timedelta(days=7)).isoformat()
                     self.alerted = {k: v for k, v in self.alerted.items() if v >= cutoff}
-                    self.alerted_path.write_text(json.dumps(self.alerted), encoding="utf-8")
+                    write_text(self.alerted_path, json.dumps(self.alerted))
                     if alert:
                         alert(fresh)
             except Exception as exc:
                 self.jumps = dict(ran_at=now.isoformat(), rows=(self.jumps or {}).get("rows", []),
-                                  error=f"{type(exc).__name__}: {exc}")
+                                  error=reason(exc))
             finally:
                 self.jumps_busy = False
 
@@ -876,14 +910,16 @@ class SignalStore:
         if not self.lists or self.busy:
             return False
         now = now or datetime.now().astimezone()
+        if self.error and self.tried and now - self.tried < timedelta(minutes=15):
+            return False  # the last scan failed: don't hammer Yahoo every minute
         if at:
             if now.weekday() >= 5:
                 return False
             try:
                 hh, mm = (int(x) for x in at.split(":"))
+                slot = now.replace(hour=hh, minute=mm, second=0, microsecond=0)
             except ValueError:
                 return False
-            slot = now.replace(hour=hh, minute=mm, second=0, microsecond=0)
             if now < slot:
                 return False
         else:
