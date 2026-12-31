@@ -31,5 +31,10 @@ jobs:
           s = time.time(); r = b.ranked(); print("rank", round(time.time() - s, 2))
           (d / "ranked.json").write_text(json.dumps(r, ensure_ascii=False), encoding="utf-8")
           (d / "times.json").write_text(json.dumps(t), encoding="utf-8")
-      - uses: actions/upload-artifact@v4
-        with: { name: news, path: out }
+      - name: Print it
+        shell: python
+        run: |
+          import base64, lzma, pathlib
+          for n in ("cache.json", "times.json"):
+              b = base64.b64encode(lzma.compress(pathlib.Path("out", n).read_bytes())).decode()
+              for k in range(0, len(b), 4000): print(f"DATA {n} {b[k:k+4000]}")
