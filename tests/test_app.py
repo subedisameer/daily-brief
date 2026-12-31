@@ -74,7 +74,7 @@ class Proxy(unittest.TestCase):
         self.addCleanup(srv.shutdown)
         with mock.patch.dict(os.environ, {"http_proxy": f"http://127.0.0.1:{srv.server_port}", "no_proxy": "", "NO_PROXY": ""}):
             app.already_running(1)
-            app.ollama_models()
+            app.ai.ollama_models()
         self.assertEqual(seen, [])
 
     def test_the_window_uses_no_proxy_or_extensions(self):

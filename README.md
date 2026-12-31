@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>The news that moves money, markets and technology. Nothing else.</b><br>
-  A Windows desktop app, a desktop widget and a Telegram bot that turn 56 trusted sources into one short, ranked brief.
+  A Windows desktop app, a desktop widget and a Telegram bot that turn 60 trusted sources into one short, ranked brief.
 </p>
 
 <p align="center">
@@ -26,8 +26,8 @@ Every morning there are thousands of headlines. Maybe twenty of them matter to s
 **money markets, finance, business, startups, the economy and technology**. The rest is deals, reviews,
 quizzes, "10 best laptops" lists and the same story rewritten by fifty outlets.
 
-Daily Brief reads 56 sources (wire services, central banks, The Economist, Economic Times, IEEE Spectrum,
-EE Times, TechCrunch, CNBC and more), keeps only the past 24 hours, throws away the noise, and ranks
+Daily Brief reads 60 sources (Reuters, Bloomberg, WSJ and FT headlines, central banks, The Economist, Economic Times,
+IEEE Spectrum, EE Times, TechCrunch, CNBC and more), keeps only the past 24 hours, throws away the noise, and ranks
 what is left with one simple idea:
 
 > **A story that many independent newsrooms report, on a topic you care about, is probably important.**
@@ -39,12 +39,14 @@ There is no AI rewriting the news. Every headline and excerpt is the publisher's
 | | |
 |---|---|
 | **Desktop app** | A clean reading window: *Top today*, then Technology, Business & Startups, and Economy & World. Read stories fade, you can save or hide stories, and a market strip shows the S&P 500, Nasdaq, Nifty 50, US 10-year yield, dollar, gold, oil and bitcoin. |
+| **What it means** | Big market-moving news (a central-bank rate move, an oil shock, new tariffs, a war, a bank failure...) gets a **What happens next** panel: the effect on the US market first (indices, yields, dollar, and the US sectors and stocks likely to gain or lose), what usually follows, what is less likely, which markets to watch with today's live moves, what it means for Nepal and South Asia, and what happened last time. |
 | **Desktop widget** | A small window in the corner of your screen with the top headlines and live prices. It can start when you sign in to Windows. |
 | **Daily picks** | Eight new projects, tools, sites, AI models and videos chosen for you every day, each with the reason it was picked. Vote *Useful* or *Not for me* and the next days follow your taste. Every past day is kept, and nothing is recommended twice. |
 | **My portfolio** | After every US market close, a short-term and a long-term view of each stock, fund and coin you own, the top 3 things to look at, the risks of the whole mix and what is coming up in the next two weeks, with one Windows notification a day. Plus only the news that matters: earnings, filings, analyst and management changes, deals, legal news and big moves. |
+| **My NEPSE shares** | For the Nepal Stock Exchange: paste the "Purchased on" and "Sold on" messages your broker sends you, any number at once. The app works out your average cost, fees, tax and profit, tells you for every trade whether it was a good or a weak moment and how it turned out, and follows prices, results, dividends, company notices and news of what you hold. You can also check a share before you buy it. No AI, account or login. |
 | **Big jumps** | Every stock on Nasdaq, NYSE or NYSE American that is up 25% or more today on a green candle, with the headlines that explain the move. A Windows notification pops up for each new one, and a Telegram message if you set that up. |
 | **Buy ideas** | The strongest stock of each of your watchlists, with a six-month chart, any chart formation from the last three sessions highlighted in color, and the price below which the idea is wrong. |
-| **Watchlist signals** | Paste or import your watchlists and get EMA trend and timing signals, the latest headlines and upcoming earnings for every ticker, sorted into *entry*, *exit or trim*, *wait for earnings* and *watch*. It scans itself after every US market close and can send the result to your own Telegram bot. Free: no account, API key or AI. |
+| **Watchlist signals** | Paste or import your watchlists and get EMA trend and timing signals, the latest headlines and upcoming earnings for every ticker, sorted into *turning up*, *turning down*, *wait for earnings* and *watch*. It scans itself after every US market close and can send the result to your own Telegram bot. Free: no account, API key or AI. |
 | **Telegram bot** | Send `/brief` to the bot in a private chat or a group and get the headlines with links about a minute later. |
 | **PDF briefs** *(optional)* | Three printable PDFs (Technology; Business, Finance & Startups; Economy & World), built by GitHub Actions on demand. |
 
@@ -58,12 +60,13 @@ There is no AI rewriting the news. Every headline and excerpt is the publisher's
 ## How a story earns its place
 
 1. **Only the past 24 hours.** Items without a publish date are dropped, because they can't be proven recent.
-2. **Same story, one card.** Headlines from different outlets about the same event are merged, and the card says
-   "5 outlets" and links to each of them so you can compare coverage.
-3. **Your interests count.** Money markets and rates, global summits (G20, G7, IMF, World Bank, OPEC, Davos) weigh the
-   most, then markets, earnings, economy, startups, AI, chips, robotics and quantum. Matching stories get tags that
+2. **Same event, one card.** Reports of one event are merged across all sections, also when the headlines use different
+   words. The card says "5 outlets" and links to each of them. More outlets rank a story higher; sites the app doesn't
+   know count less, and a headline that only asks a question ranks lower.
+3. **Your interests count.** Money markets and rates weigh the most, then global summits (G20, G7, IMF, World Bank,
+   OPEC, Davos), markets, earnings, economy, startups, AI, chips, robotics and quantum. Matching stories get tags that
    say *why* they matter, and funding rounds show the amount ("Raised $8.2M").
-4. **Noise goes to its own tab.** Deals, reviews, gift guides, quizzes, celebrity news and "best of" lists move to
+4. **Noise goes to its own tab.** Deals, reviews, gift guides, quizzes, celebrity news, stock-tip articles and "best of" lists move to
    *Filtered out*. Nothing is deleted, so you can always check what was hidden.
 5. **Balance.** *Top today* takes at most three stories from any one section (two from geopolitics), so one busy
    topic can't crowd out the rest.
@@ -109,9 +112,10 @@ For every ticker the scan reads two years of daily prices from Yahoo Finance and
 | **Call** | *Buy-watch*, *Hold*, *Hold, don't chase*, *Trim-watch*, *Wait* or *Avoid for now*, with the EMA level that would cancel it. |
 | **Catalysts** | The next earnings date (names reporting within 3 days move to *Wait for earnings*), the average analyst target, and the latest headlines with a simple good / bad keyword tone. |
 
-**How much to trust it.** Over 10 years on 55 large and mid caps, a 9 EMA crossing above the 21 EMA did about
-1 point better than buying on a random day over the next 20 trading days; a close below the 50 EMA predicted almost
-nothing. The signals are a shortlist of what to look at, not buy and sell orders, and the app never places trades.
+**How much to trust it.** In ten years of prices for 350 large US companies that were well known in 2016, none of these
+signals did better than the other stocks on the same day over the next 20 trading days: every difference was 0.1 points or
+less. The trend showed risk, not direction: the worst 1 in 20 stocks marked *Down* lost 15% or more, of those marked *Up* 11%.
+The signals are a list of what to look at, not buy and sell orders, and the app never places trades.
 
 **Automation.** While the app or the desktop widget is open, the scan runs once after every US close (or every weekday
 at a time you choose), about a minute for 400 tickers. To get it on your phone, create a bot with **@BotFather**, then
@@ -140,6 +144,28 @@ Tested on 99 well-known US stocks from 2018 to 2026, the trend light showed risk
 marked *Down* had done as well as those marked *Up*, but with deeper falls on the way. The same held for the exit signal
 on 2x and 3x funds. These are research opinions, not orders, and nothing here places trades.
 
+**My NEPSE shares.** Copy the messages from your phone or mail and paste them into the box, old and new together. The
+same message twice is counted once. You can also type what you hold, like `NABIL 100 @ 512.30`, or a trade, like
+`sold NTC 20 @ 931 on 2026-12-08`. If you sold something the app never saw you buy, it says so and leaves that profit out.
+
+- **Money:** average cost with all fees (what MeroShare calls WACC), break-even price, gain after selling costs, and
+  profit and capital gains tax on sales. When the message gives the bill amount, the cost matches it to the paisa.
+  Bonus shares are added on the day the exchange adjusts the price. Right shares are up to you, so the app only tells you.
+- **Right or not:** two separate answers. The *entry* or *exit* is judged only on what could be known the evening before.
+  *Right so far* or *Wrong so far* looks at the price since, once 10 trading days have passed.
+- **What needs a look:** EDIS and payment reminders after a trade, book closes, big moves, shares falling on their own,
+  new notices and positions that have grown too big. One Windows notification a day, after the 3 PM close.
+
+About 60 chart rules and a machine-learning model were tested on about 270 NEPSE shares from June 2018 to December 2026.
+Most showed nothing dependable, including MACD, Supertrend and RSI, and are not used. The one result that held up in every
+period: a share falling while the NEPSE index was not did about 3% worse than others over the next three months. The start of
+`nepse.py` has the details. Any single share can do the opposite, and buying and selling once costs about 1%.
+
+Your trades stay in `%APPDATA%\DailyBrief\nepse.json`; the client code and bank account in the messages are not saved. Prices and company
+data come from two free MIT-licensed projects, [yonepse](https://github.com/Shubhamnpk/yonepse) and
+[nepal-market-data](https://github.com/binayabaral/nepal-market-data), and can be late or wrong. This is not investment
+advice, and the app never logs in to TMS or MeroShare.
+
 **Buy ideas.** Made from the same prices as the watchlist scan, after every US close. Only company shares count: funds,
 indexes and crypto are left out, and so is your *Portfolio* list as a sector. A stock is ranked by its gain over the 12 months
 before last month, and must be above its 200-day average. The strongest of each list is shown, up to ten. The five formations
@@ -163,14 +189,53 @@ did no better than red ones.
 .venv\Scripts\python signals.py --lists my_watchlists.txt --telegram    # and send it (TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID)
 .venv\Scripts\python signals.py                                         # use the lists saved in the app
 ```
+## What it means: what happens next
+
+You read "Bank of Japan raises rates to 1.5%". Instead of searching what that means, open the story's
+**What happens next** panel (or the *What it means* tab, or `/impact` in Telegram):
+
+* **US market first:** how the S&P 500, Nasdaq, Dow, the 10-year Treasury yield and the dollar usually react,
+  with *today's* move next to each, marked "moving as usual" or "moving the other way so far", plus the US
+  sectors and big US stocks likely to gain or lose (for a BOJ hike: high-flying tech such as Nvidia and Tesla,
+  and bitcoin-linked stocks, are most at risk).
+* **Likely next:** the yen strengthens, Japanese bond yields rise, exporters suffer, carry trades unwind...
+* **Less likely:** another hike at the very next meeting, a lasting global crash...
+* **Other markets to watch:** USD/JPY, Nikkei, bitcoin, each with its usual direction and today's move.
+* **Nepal & South Asia:** how it reaches you (remittances, the rupee peg, fuel prices).
+* **Last time:** what happened after the last similar event.
+
+The patterns live in [`impact_playbooks.json`](impact_playbooks.json): 29 kinds of event, from Fed, BOJ, RBI and
+Nepal Rastra Bank decisions to inflation and jobs surprises, oil shocks, tariffs, sanctions, chip export controls,
+bank failures, crypto crashes, credit downgrades, wars and ceasefires. They are matched against headlines with
+plain patterns, no AI, and are always labelled as general patterns, not forecasts. Market-moving stories also rank higher.
+
+### Optional AI (free): Groq or Ollama
+
+Everything above works with **no AI and no key**: the patterns, live prices and ranking cost nothing.
+
+To also get an **Explain with AI** button on every story and a short AI summary of the top stories:
+
+* **Groq (easiest, free):** sign in at [console.groq.com](https://console.groq.com), create a key under
+  *API Keys*, and paste it into the app's **Settings → Groq API key**. It is saved only on your PC
+  (`%APPDATA%\DailyBrief\state.json`), never in this repo. For the Telegram bot, add the same key as the
+  repository secret `GROQ_API_KEY`: `/impact` then adds a short, labelled AI note to the top events.
+* **Ollama (fully on your PC):** install [Ollama](https://ollama.com) and a model; used when no Groq key is set.
+
+**Never put an API key in the code or in a commit.** This repo is public, and bots scan GitHub for keys within
+minutes. Everyone who uses the app pastes in their own free key.
+
+AI only writes what you ask for, is always labelled, and never rewrites the headlines.
+
+**Also new:** a **NEW** mark on stories that arrived since you last looked, and a source that fails (rate limit,
+outage) keeps showing its last good headlines instead of vanishing.
 
 ## Sources
 
 | Brief | Sections | Examples |
 |---|---|---|
 | Technology | AI & ML · Electronics, Chips & Robotics · IT, Software & Security · General Tech | IEEE Spectrum, EE Times, Hackaday, The Robot Report, Tom's Hardware, Ars Technica, The Register, BleepingComputer, Hugging Face, MIT Technology Review |
-| Business, Finance & Startups | Business & Markets · Startups & Venture | CNBC, MarketWatch, BBC Business, NPR, TechCrunch, Crunchbase News, Sifted, Inc42 |
-| Economy & World | Economy & Policy · Global events (G20, G7, IMF & summits) · The Economist & Economic Times · Geopolitics (kept short) | Federal Reserve, ECB, Bank of England, The Economist, Economic Times, Google News event search, BBC World, Al Jazeera, UN News |
+| Business, Finance & Startups | Business & Markets · Startups & Venture | Reuters, Bloomberg, WSJ and FT headlines, CNBC, MarketWatch, BBC Business, NPR, TechCrunch, Crunchbase News, Sifted, Inc42 |
+| Economy & World | Economy & Policy · Nepal: business & economy · Global events (G20, G7, IMF & summits) · The Economist & Economic Times · Geopolitics (kept short) | Reuters, Bloomberg, WSJ and FT headlines, Federal Reserve, ECB, Bank of England, The Economist, Economic Times, Google News event search, BBC World, Al Jazeera, UN News |
 
 Every source lives in [`sources.json`](sources.json). The **Sources** tab in the app shows which feeds failed on the
 last refresh, so a gap never looks like a quiet news day.
@@ -190,8 +255,9 @@ last refresh, so a gap never looks like a quiet news day.
 
 | Command | Reply |
 |---|---|
-| `/brief` | Top today, then the main stories of every brief |
+| `/brief` | Top today, what the biggest events mean, then the main stories of every brief |
 | `/top` | Only the most important stories |
+| `/impact` | Today's market-moving events, what usually happens next, and today's market moves |
 | `/tech` · `/business` · `/economy` | One brief in full |
 | `/events` | G20, G7, IMF, World Bank and other big summits |
 | `/economist` | The Economist and Economic Times |
@@ -205,7 +271,7 @@ easiest way to find a new group's id.
 ```mermaid
 flowchart LR
     subgraph Sources
-      RSS[56 RSS feeds<br/>news, central banks,<br/>magazines, tech press]
+      RSS[60 RSS feeds<br/>news, central banks,<br/>magazines, tech press]
     end
     subgraph PC[Your Windows PC]
       APP[Desktop app<br/>& widget]
@@ -285,17 +351,21 @@ A bot can only have one receiver, so other tools that poll the same bot stop rec
 * **Sources:** add or remove feeds in [`sources.json`](sources.json). `"weight": 2` ranks a feed higher,
   `"max_items"` caps it, `"summary": false` hides noisy excerpts, and `"split_source": true` takes the
   publisher's name from "Headline - Publisher" titles.
+* **What happens next:** edit or add event patterns in [`impact_playbooks.json`](impact_playbooks.json).
+  The app picks up changes on the next refresh.
 * **Market strip:** the `markets` list in `app_settings.json` (Yahoo Finance symbols).
 
 ## Honest limits
 
 * Headlines are only as good as the feeds. Some sites block automated readers, and the Sources tab shows which ones failed.
-* Merging "the same story" is deliberately cautious, so related stories sometimes stay separate.
+* Matching reports of the same event works on words, so now and then two related stories share a card or one event has two.
 * Market prices come from Yahoo Finance's public data and can be delayed.
 * Watchlist signals depend on the same free Yahoo data, which has no guarantee: if Yahoo changes it, scans can fail until the code is updated.
 * Big jumps uses Yahoo's free stock screener. If Yahoo refuses it, the app falls back to Yahoo's ready-made gainer lists, which can miss some small companies. Notifications only arrive while the app or its desktop widget is open. The "with Widget" installer can start the widget when you sign in to Windows.
 * Daily picks are ranked by popularity and word matching, not tested by anyone. Check a project before you install it.
 * The app never changes Windows proxy or VPN settings, and a test checks that no code does. Its news requests follow whatever proxy or VPN is already on, like any other program. Its own window uses none.
+* *What happens next* describes how markets have usually reacted in the past. Every event is different, and
+  markets often move before the news when it was expected. It is not financial advice.
 * The installer isn't code-signed yet, which is why Windows asks before running it.
 
 ## Contributing

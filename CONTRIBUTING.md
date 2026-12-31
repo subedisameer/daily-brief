@@ -38,8 +38,12 @@ py -m venv .venv
 | Path | What it is |
 |---|---|
 | `app.py`, `app_ui.html`, `widget.html` | Desktop app, local server and desktop widget |
-| `daily_brief.py` | Feed fetching, story matching and the PDF briefs |
+| `daily_brief.py` | Feed fetching and the PDF briefs |
+| `ranking.py` | Which news matters: grouping reports of one event, tags, noise filter and score |
+| `impact.py`, `impact_playbooks.json` | What it means: event patterns and what usually follows |
+| `ai.py` | Optional explanations and summary with your own free Groq key, or Ollama |
 | `signals.py` | Watchlist signals, My portfolio news and Big jumps (25%+ green-candle alerts), from Yahoo Finance and Google News |
+| `nepse.py` | My NEPSE shares: reads broker messages, average cost, fees, tax and bonus shares, judges trades, follows companies |
 | `portfolio_daily.py` | The daily analysis on My portfolio: short-term and long-term views, risks, what changed, the notification |
 | `buy_ideas.py` | Buy ideas: the strongest stock of each watchlist and the five chart formations |
 | `recommend.py` | Daily picks: finding, choosing and remembering projects, tools, sites and videos (`python -m unittest discover tests`) |

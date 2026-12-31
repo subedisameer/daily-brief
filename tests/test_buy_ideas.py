@@ -208,7 +208,7 @@ class Daily(unittest.TestCase):
         bars = {"AAA": candles(climb(400, 0.003)), "BBB": candles(climb(400))}
         store = app.Store(self.folder)
         with mock.patch.object(signals.Yahoo, "history", lambda y, s: (bars[s], self.meta)), \
-                mock.patch.object(signals.Yahoo, "crumb", lambda y: ""), mock.patch.object(signals.Yahoo, "news", lambda y, s: []), \
+                mock.patch.object(signals.Yahoo, "crumb", lambda y: ""), mock.patch.object(signals.Yahoo, "news", lambda y, s, **k: []), \
                 mock.patch.object(signals.Yahoo, "events", lambda y, s: dict(earnings="2099-01-05", earnings_estimated=True)):
             res = signals.scan(sig.lists, each=sig.each)
         sig.result = res

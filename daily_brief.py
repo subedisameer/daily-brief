@@ -22,6 +22,8 @@ import os
 import re
 import smtplib
 import sys
+import threading
+import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
@@ -63,6 +65,7 @@ class Item:
     summary: str
     source: str
     published: datetime  # timezone-aware, UTC
+    feed: str = ""  # name of the feed it came from (source can differ for news-search feeds)
 
 
 @dataclass
@@ -129,16 +132,29 @@ def same_story(a: set[str], b: set[str]) -> bool:
 # ----------------------------------------------------------------------------
 # Fetching
 # ----------------------------------------------------------------------------
+GOOGLE_NEWS = threading.Semaphore(3)  # Google refuses (429) when many searches arrive at once
+
+
 def load_bytes(url: str, timeout: int = 20) -> bytes:
     if url.startswith(("http://", "https://")):
-        resp = requests.get(
-            url,
-            headers={
-                "User-Agent": USER_AGENT,
-                "Accept": "application/rss+xml, application/atom+xml, application/xml;q=0.9, */*;q=0.8",
-            },
-            timeout=timeout,
-        )
+        def get() -> requests.Response:
+            return requests.get(
+                url,
+                headers={
+                    "User-Agent": USER_AGENT,
+                    "Accept": "application/rss+xml, application/atom+xml, application/xml;q=0.9, */*;q=0.8",
+                },
+                timeout=timeout,
+            )
+
+        if url.startswith("https://news.google.com/"):
+            with GOOGLE_NEWS:
+                resp = get()
+                if resp.status_code in (429, 503):
+                    time.sleep(3)
+                    resp = get()
+        else:
+            resp = get()
         resp.raise_for_status()
         return resp.content
     return Path(url).read_bytes()  # local file (used for offline tests)
@@ -152,6 +168,8 @@ def fetch_feed(feed: dict, since: datetime, max_items: int) -> tuple[list[Item],
         return [], "the proxy set in this PC's settings did not answer"
     except Exception as exc:  # network errors, 404s, missing files...
         return [], f"{type(exc).__name__}: {str(exc)[:90]}"
+    if not parsed.entries and not parsed.bozo and feed.get("split_source"):
+        return [], None  # a news search without results today is not a fault
     if not parsed.entries:
         return [], "unparseable or empty feed" if parsed.bozo else "feed had no entries"
 
@@ -170,6 +188,7 @@ def fetch_feed(feed: dict, since: datetime, max_items: int) -> tuple[list[Item],
         dated.append((min(when, now), entry))
     dated.sort(key=lambda pair: pair[0], reverse=True)
 
+    only = re.compile(feed["only"], re.I) if feed.get("only") else None
     items: list[Item] = []
     for published, entry in dated:
         if published < since:
@@ -187,12 +206,14 @@ def fetch_feed(feed: dict, since: datetime, max_items: int) -> tuple[list[Item],
             source = publisher.strip() or name
             if len(title.split()) < 4 or " + " in title:
                 continue  # a topic page ("Computing", "Israel + Middle East"), not a story
+        if only and not only.search(title):
+            continue  # this feed is wanted for some subjects only
         summary = ""
         if feed.get("summary", True):
             summary = clean_text(entry.get("summary") or entry.get("description") or "")
             if summary.lower() == title.lower() or summary.lower().startswith(title.lower()[:40]):
                 summary = ""
-        items.append(Item(title, link, shorten(summary), source, published))
+        items.append(Item(title, link, shorten(summary), source, published, name))
     return items, None
 
 

@@ -11,15 +11,23 @@ ranked so that the stories that matter to you come first:
     never deleted, so you can check that nothing important was hidden.
   * Read stories fade, you can save stories for later, and hide ones you don't want.
   * A strip of market prices (S&P 500, Nifty, gold, oil, 10-year yield, bitcoin...).
-  * Optional: a 5-bullet summary written by a free AI model running on your own PC
-    (Ollama). It is clearly labelled and every bullet links to its sources.
   * Signals: EMA trend and timing signals, headlines and earnings dates for your own
     watchlists (signals.py). Scans itself after every US close; can also send to Telegram.
   * Buy ideas: the strongest stock of each watchlist, with chart formations as timing hints (buy_ideas.py).
   * My portfolio: the news that matters for your holdings, and after each US close a short-term and a
     long-term view of each one with the risks of the whole mix (portfolio_daily.py).
+  * My NEPSE shares: paste your Nepali broker's buy and sell messages; the app works out average cost, fees, tax
+    and profit, judges each trade by rules tested on NEPSE's history and follows each company (nepse.py).
   * Daily picks: new projects, tools, sites, AI models and videos chosen for you every day,
     with your full history (recommend.py).
+  * What it means: market-moving events (a rate hike, an oil shock, new tariffs...) get a
+    "What happens next" panel: what usually follows, what is less likely, which markets to
+    watch with today's live moves, and the effect on Nepal and South Asia (impact_playbooks.json).
+  * A NEW mark on stories that arrived since you last looked, and a failing source keeps
+    showing its last good headlines instead of disappearing.
+  * Optional AI (ai.py): a 5-bullet summary and "Explain with AI" for any story, written by
+    Groq with your own free key (pasted in Settings, kept only on this PC) or by Ollama on
+    your PC. Only when you press the button; clearly labelled; headlines are never rewritten.
 
 Run:  python app.py            (opens the window)
       python app.py --widget    (opens the small desktop widget instead)
@@ -31,7 +39,6 @@ import argparse
 import hashlib
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -49,29 +56,25 @@ import requests
 # Installed builds (PyInstaller) unpack the data files into sys._MEIPASS.
 HERE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 sys.path.insert(0, str(HERE))
-from daily_brief import Item, cluster_items, fetch_feed, same_story, tokens  # noqa: E402
+from daily_brief import Item, fetch_feed  # noqa: E402
+import ai  # noqa: E402
 import buy_ideas  # noqa: E402
+import nepse  # noqa: E402
 import portfolio_daily  # noqa: E402
 import recommend  # noqa: E402
 import signals  # noqa: E402
 import winutil  # noqa: E402
+from impact import Impact, ai_prompt, verdict  # noqa: E402
+from ranking import Ranker, rank_sections  # noqa: E402
 from storage import write_text  # noqa: E402
 
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) daily-brief-app/2.0"
-OLLAMA = "http://127.0.0.1:11434"
-# For addresses on this PC only. Python would otherwise send even these through a Windows proxy when one is on.
-LOCAL = requests.Session()
-LOCAL.trust_env = False
+LOCAL = ai.LOCAL  # for addresses on this PC only: never goes through a proxy
 # Written into the installed app by packaging/build.ps1.
 VERSION = (HERE / "version.txt").read_text(encoding="utf-8").strip() if (HERE / "version.txt").exists() else "development copy"
 OFFLINE_RETRY = timedelta(minutes=2)
-# What "Restore defaults" in the Settings window resets. Watchlist, Telegram and alert settings have their own window.
-SETTINGS_WINDOW = ("interests", "muted", "hours", "refresh_minutes", "ai_model", "markets")
-FUNDING_RE = re.compile(
-    r"\b(?:raises?|raised|secures?|secured|bags|lands|closes|nabs|gets)\s+(?:an?\s+|its\s+)?(?:new\s+)?"
-    r"((?:US)?[$€£₹]\s?[\d.,]+\s*(?:million|billion|mn|bn|[mbk])?|(?:rs\.?|inr|npr)\s?[\d.,]+\s*(?:crore|lakh|million|billion|cr)?)",
-    re.I,
-)
+# What "Restore defaults" in the Settings window resets. Watchlist, Telegram and alert settings have their own window, and the Groq key stays.
+SETTINGS_WINDOW = ("interests", "muted", "hours", "refresh_minutes", "ai_model", "groq_model", "markets")
 
 
 # ----------------------------------------------------------------------------
@@ -88,12 +91,23 @@ def data_dir(override: str | None) -> Path:
     return d
 
 
+def default_mark(value) -> str:
+    """A short fingerprint of a settings value, to recognise the lists earlier versions came with."""
+    return hashlib.sha1(json.dumps(value, ensure_ascii=False).encode("utf-8")).hexdigest()[:12]
+
+
+# Saving the Settings window stores the interest and muted lists even when you changed nothing. A stored list that is
+# still an earlier version's default is dropped, so that you get the better defaults of this one.
+EARLIER_DEFAULTS = {"interests": {"c34d92f8d383"}, "muted": {"1a3b60578ea5"}}
+
+
 class Store:
     """Read, saved and hidden stories plus your own settings, kept in state.json."""
 
     def __init__(self, folder: Path):
         self.path = folder / "state.json"
         self.lock = threading.Lock()
+        self.version = 0  # goes up with every change, so the ranked brief knows when it is out of date
         self.defaults = json.loads((HERE / "app_settings.json").read_text(encoding="utf-8"))
         self.state = {"read": [], "hidden": [], "saved": {}, "settings": {}}
         if self.path.exists():
@@ -108,6 +122,11 @@ class Store:
                 except OSError:
                     pass
 
+        mine = self.state["settings"]
+        for k, marks in EARLIER_DEFAULTS.items():
+            if k in mine and default_mark(mine[k]) in marks:
+                del mine[k]
+
     def settings(self) -> dict:
         merged = dict(self.defaults)
         merged.update(self.state.get("settings") or {})
@@ -115,6 +134,7 @@ class Store:
         return merged
 
     def save(self) -> None:
+        self.version += 1
         self.state["read"] = self.state["read"][-5000:]
         self.state["hidden"] = self.state["hidden"][-5000:]
         write_text(self.path, json.dumps(self.state, ensure_ascii=False))
@@ -133,104 +153,31 @@ class Store:
                 s["hidden"] = [i for i in s["hidden"] if i not in ids]
             elif action == "save" and (body.get("story") or {}).get("id"):
                 st = body["story"]
-                s["saved"][st["id"]] = {k: st.get(k) for k in ("id", "title", "link", "source", "summary", "published", "tags", "edition")}
+                s["saved"][st["id"]] = {k: st.get(k) for k in ("id", "title", "link", "source", "summary", "published", "tags", "edition", "impact")}
             elif action == "unsave":
                 for i in ids:
                     s["saved"].pop(i, None)
             elif action == "settings":
                 new = body.get("settings") or {}
-                allowed = {"interests", "muted", "refresh_minutes", "hours", "ai_model", "markets", "signals_time",
+                allowed = {"interests", "muted", "refresh_minutes", "hours", "ai_model", "groq_model", "markets", "signals_time",
                            "signals_telegram_token", "signals_telegram_chat", "signals_telegram_on", "portfolio_list",
-                           "jumps_min_pct", "jumps_min_price", "jumps_min_volume", "jumps_notify", "portfolio_notify"}
+                           "jumps_min_pct", "jumps_min_price", "jumps_min_volume", "jumps_notify", "portfolio_notify", "nepse_notify"}
                 s["settings"].update({k: v for k, v in new.items() if k in allowed})
+                for k in EARLIER_DEFAULTS:
+                    if k in s["settings"] and s["settings"][k] == self.defaults.get(k):
+                        del s["settings"][k]  # unchanged: keep following the app's own list
+                if "groq_api_key" in new:  # "" removes it; the key is kept only in this PC's state.json
+                    key = str(new["groq_api_key"] or "").strip()
+                    if key:
+                        s["settings"]["groq_api_key"] = key
+                    else:
+                        s["settings"].pop("groq_api_key", None)
             elif action == "reset_settings":
                 for k in SETTINGS_WINDOW:
                     s["settings"].pop(k, None)
             else:
                 raise ValueError(f"unknown action {action}")
             self.save()
-
-
-# ----------------------------------------------------------------------------
-# Scoring, tags and noise filter
-# ----------------------------------------------------------------------------
-def word_pattern(word: str) -> re.Pattern:
-    flags = 0 if (word.isupper() and len(word) <= 5) else re.I  # "AI", "GDP": exact case only
-    left = r"\b" if word[:1].isalnum() else ""
-    right = r"\b" if word[-1:].isalnum() else ""
-    return re.compile(left + re.escape(word) + right, flags)
-
-
-class Ranker:
-    def __init__(self, settings: dict):
-        self.groups = []
-        for g in settings.get("interests", []):
-            pats = [word_pattern(w) for w in g.get("words", []) if w.strip()]
-            try:
-                weight = float(g.get("weight", 1))
-            except (TypeError, ValueError):
-                weight = 1.0  # a mistyped weight must not stop the whole brief
-            self.groups.append((g.get("label", "?"), weight, pats))
-        self.muted = []
-        for m in settings.get("muted", []):
-            m = m.strip()
-            if not m:
-                continue
-            try:
-                if m.startswith("re:"):
-                    self.muted.append((m[3:], re.compile(m[3:], re.I)))
-                else:
-                    self.muted.append((m, re.compile(word_pattern(m).pattern, re.I)))
-            except re.error:
-                continue  # a broken pattern typed in Settings is skipped, not fatal
-
-    def tags(self, text: str) -> tuple[list[str], float]:
-        found, boost = [], 0.0
-        for label, weight, pats in self.groups:
-            if any(p.search(text) for p in pats):
-                found.append(label)
-                boost += weight
-        return found, min(boost, 6.0)
-
-    def noise(self, title: str) -> str | None:
-        for label, pat in self.muted:
-            if pat.search(title):
-                return label
-        return None
-
-
-def story_id(link: str) -> str:
-    return hashlib.sha1(link.encode("utf-8")).hexdigest()[:14]
-
-
-def build_story(cl, section: str, edition: str, ranker: Ranker, now: datetime, hours: int, weights: dict) -> dict:
-    lead = cl.lead
-    text = " ".join([lead.title, lead.summary] + [i.title for i in cl.items])
-    tags, boost = ranker.tags(text)
-    outlets = len(cl.sources)
-    age_h = max(0.0, (now - cl.newest).total_seconds() / 3600)
-    source_w = max(weights.get(s, 0) for s in cl.sources)
-    score = 3.0 * (outlets - 1) + boost + source_w + 2.0 * max(0.0, 1 - age_h / max(hours, 1))
-    m = FUNDING_RE.search(lead.title)
-    funding = m.group(1).strip() if m else None
-    if funding and "Startups" not in tags:
-        tags.append("Startups")
-    return {
-        "id": story_id(lead.link),
-        "title": lead.title,
-        "link": lead.link,
-        "source": lead.source,
-        "summary": lead.summary,
-        "published": cl.newest.isoformat(),
-        "outlets": outlets,
-        "also": [{"source": i.source, "link": i.link} for i in cl.items if i is not lead],
-        "tags": tags,
-        "funding": funding,
-        "score": round(score, 2),
-        "section": section,
-        "edition": edition,
-        "noise": ranker.noise(lead.title),
-    }
 
 
 # ----------------------------------------------------------------------------
@@ -245,6 +192,11 @@ class Brief:
         self.busy = False
         self.failed_at: datetime | None = None  # last refresh that got no answer from any source
         self.raw: dict | None = None  # fetched items, so settings changes re-rank without refetching
+        self.impact = Impact(HERE / "impact_playbooks.json")
+        self.ranking = threading.Lock()  # one ranking at a time; the second caller gets the same result
+        self.rank_raw: dict | None = None  # the news and the state the kept ranking was made from
+        self.rank_key: tuple = ()
+        self.rank_data: dict = {}
         if cache_path.exists():
             try:
                 self.raw = self._raw_from_json(json.loads(cache_path.read_text(encoding="utf-8")))
@@ -266,7 +218,8 @@ class Brief:
     def _raw_from_json(d: dict) -> dict:
         d["fetched"] = datetime.fromisoformat(d["fetched"])
         for s in d["sections"]:
-            s["items"] = [Item(i["title"], i["link"], i["summary"], i["source"], datetime.fromisoformat(i["published"]))
+            s["items"] = [Item(i["title"], i["link"], i["summary"], i["source"], datetime.fromisoformat(i["published"]),
+                               i.get("feed", ""))
                           for i in s["items"]]
         return d
 
@@ -288,8 +241,18 @@ class Brief:
             except Exception as exc:  # one odd feed must not cost you all the others
                 return [], f"{type(exc).__name__}: {str(exc)[:90]}"
 
-        with ThreadPoolExecutor(max_workers=12) as pool:
+        with ThreadPoolExecutor(max_workers=24) as pool:
             results = list(pool.map(one, jobs))
+
+        # A source that fails this time keeps its last good headlines (still inside the time window),
+        # so a rate limit or a blip doesn't make its news vanish.
+        with self.lock:
+            prev = self.raw
+        earlier: dict[str, list[Item]] = {}
+        for s in (prev or {}).get("sections", []):
+            for it in s["items"]:
+                if it.feed and it.published >= since:
+                    earlier.setdefault(it.feed, []).append(it)
 
         sections, health, ok = [], [], 0
         seen: set[str] = set()
@@ -298,9 +261,11 @@ class Brief:
             key = (ed["id"], sec["title"])
             by_sec.setdefault(key, [])
             if err:
-                health.append({"feed": feed["name"], "error": err})
-                continue
-            ok += 1
+                kept = earlier.get(feed["name"], [])
+                health.append({"feed": feed["name"], "error": err, "kept": len(kept)})
+                items = kept
+            else:
+                ok += 1
             for it in items:
                 if it.link not in seen:
                     seen.add(it.link)
@@ -364,59 +329,81 @@ class Brief:
                 t.join()
 
     def ranked(self) -> dict:
+        """The brief as the window shows it. Kept until the news, your settings or your story marks change, because
+        the window and the widget both ask every minute."""
         with self.lock:
             raw = self.raw
         if raw is None:
             return {"empty": True, "busy": self.busy}
-        settings = self.store.settings()
-        ranker = Ranker(settings)
-        now = datetime.now(timezone.utc)
-        hours = raw["hours"]
-        state = self.store.state
-        hidden = set(state["hidden"])
+        self.impact.reload()  # picks up edits to impact_playbooks.json without a restart
+        key = (self.store.version, self.impact.mtime)
+        with self.ranking:
+            if self.rank_raw is not raw or self.rank_key != key:
+                self.rank_data, self.rank_raw, self.rank_key = self._rank(raw), raw, key
+            data = self.rank_data
+        age = datetime.now(timezone.utc) - raw["fetched"]
+        return {**data, "busy": self.busy, "age_minutes": int(age.total_seconds() // 60)}
+
+    def _rank(self, raw: dict) -> dict:
+        ranker = Ranker(self.store.settings())
+        with self.store.lock:
+            hidden, read = set(self.store.state["hidden"]), list(self.store.state["read"][-3000:])
+            saved = list(self.store.state["saved"].values())
+        was_read = set(read)
         sections, noise, everything = [], [], []
-        for sec in raw["sections"]:
-            stories = [build_story(cl, sec["title"], sec["edition"], ranker, raw["fetched"], hours, raw["weights"])
-                       for cl in cluster_items(sec["items"])]
+        for sec, stories in zip(raw["sections"], rank_sections(raw["sections"], ranker, raw["fetched"], raw["hours"],
+                                                               raw["weights"], self.impact)):
             keep = []
             for s in stories:
-                if s["id"] in hidden:
+                ids = s.pop("ids")
+                if hidden.intersection(ids):
                     continue
+                if s["id"] not in was_read and was_read.intersection(ids):
+                    read.append(s["id"])  # you read this event under another outlet's headline
                 (noise if s["noise"] else keep).append(s)
-            keep.sort(key=lambda s: -s["score"])
             sections.append({"edition": sec["edition"], "title": sec["title"], "top": sec["top"],
                              "more": sec["more"], "stories": keep[: sec["top"] + sec["more"]]})
             everything.extend(keep)
+        everything.sort(key=lambda s: -s["score"])
 
         # Top today: the highest-ranked stories overall, at most 3 per section (and 2 for geopolitics),
-        # so a busy section cannot crowd out the rest.
-        # The same event can sit in two briefs (a Fed decision in Business and in Economy): show it once.
-        top, per_sec, picked = [], {}, []
-        for s in sorted(everything, key=lambda s: -s["score"]):
+        # so a busy section cannot crowd out the rest. An event that several sections report shows once.
+        top, per_sec, shown = [], {}, set()
+        for s in everything:
             cap = 2 if "geopolit" in s["section"].lower() else 3
-            if per_sec.get(s["section"], 0) >= cap:
+            if s["event"] in shown or per_sec.get(s["section"], 0) >= cap:
                 continue
-            toks = tokens(s["title"])
-            if any(same_story(toks, t) for t in picked):
-                continue
-            picked.append(toks)
+            shown.add(s["event"])
             per_sec[s["section"]] = per_sec.get(s["section"], 0) + 1
             top.append(s)
             if len(top) >= 12:
                 break
+
+        # What it means: the market-moving events of the day, each once, most important first.
+        # Two headlines about the same kind of event (two BOJ-hike stories) show once: the higher-ranked.
+        events, ev_seen = [], set()
+        for s in everything:
+            if not s["impact"] or s["impact"] in ev_seen:
+                continue
+            ev_seen.add(s["impact"])
+            events.append(s)
+            if len(events) >= 12:
+                break
+        used = {s["impact"] for s in everything + noise if s["impact"]}
+        playbooks = {pid: self.impact.public(pid) for pid in used}
         return {
-            "empty": False, "busy": self.busy,
-            "fetched": raw["fetched"].isoformat(), "age_minutes": int((now - raw["fetched"]).total_seconds() // 60),
-            "hours": hours, "feeds_ok": raw["feeds_ok"], "feeds_total": raw["feeds_total"], "health": raw["health"],
+            "empty": False, "events": events, "playbooks": playbooks, "disclaimer": self.impact.disclaimer,
+            "us_markets": self.impact.us_markets, "fetched": raw["fetched"].isoformat(),
+            "hours": raw["hours"], "feeds_ok": raw["feeds_ok"], "feeds_total": raw["feeds_total"], "health": raw["health"],
             "timezone": raw["timezone"], "editions": raw["editions"], "sections": sections, "top": top,
-            "noise": noise, "read": state["read"][-3000:], "saved": list(state["saved"].values()),
+            "noise": noise, "read": read, "saved": saved,
         }
 
 
 # ----------------------------------------------------------------------------
 # Markets (Yahoo Finance public chart data; no key needed)
 # ----------------------------------------------------------------------------
-_market_cache: dict = {"at": 0.0, "data": None}
+_quote_cache: dict[str, tuple[float, dict]] = {}  # symbol -> (time, quote), kept 10 minutes
 
 
 def price_and_change(res: dict) -> tuple[float, float | None]:
@@ -426,66 +413,68 @@ def price_and_change(res: dict) -> tuple[float, float | None]:
     closes = ((res.get("indicators") or {}).get("quote") or [{}])[0].get("close") or []
     known = [c for c in closes if c is not None]
     price = meta.get("regularMarketPrice") or known[-1]
-    if isinstance(meta.get("regularMarketChangePercent"), (int, float)):
-        return price, meta["regularMarketChangePercent"]
     stamps = res.get("timestamp") or []
     trading = closes and closes[-1] is None and stamps and (meta.get("regularMarketTime") or 0) >= stamps[-1]
     before = known if trading else known[:-1]
-    return price, (price / before[-1] - 1) * 100 if before and before[-1] else None
+    own = (price / before[-1] - 1) * 100 if before and before[-1] else None
+    told = meta.get("regularMarketChangePercent")
+    # Yahoo's own figure is best, but now and then it is nonsense (-50% for the 10-year yield on a quiet day)
+    if isinstance(told, (int, float)) and (own is None or abs(told - own) < 5):
+        return price, told
+    return price, own
 
 
 def fetch_markets(symbols: list[dict]) -> list[dict]:
-    if _market_cache["data"] is not None and time.time() - _market_cache["at"] < _market_cache.get("keep", 600):
-        return _market_cache["data"]
-
     def one(m: dict) -> dict:
+        hit = _quote_cache.get(m["symbol"])
+        if hit and time.time() - hit[0] < 600:
+            return {**hit[1], "name": m["name"], "suffix": m.get("suffix", "")}
         out = {"name": m["name"], "symbol": m["symbol"], "suffix": m.get("suffix", "")}
-        try:
+
+        def chart(days: str) -> dict:
             r = requests.get(f"https://query1.finance.yahoo.com/v8/finance/chart/{m['symbol']}",
-                             params={"range": "5d", "interval": "1d"}, headers={"User-Agent": UA}, timeout=10)
+                             params={"range": days, "interval": "1d"}, headers={"User-Agent": UA}, timeout=10)
             r.raise_for_status()
-            res = r.json()["chart"]["result"][0]
-            price, change = price_and_change(res)
+            return r.json()["chart"]["result"][0]
+
+        try:
+            price, change = price_and_change(chart("5d"))
+            if change is None:  # gold and oil: the one-day chart knows yesterday's settlement
+                before = chart("1d")["meta"].get("chartPreviousClose")
+                change = (price / before - 1) * 100 if before else None
             out.update(price=price, change=change)
+            _quote_cache[m["symbol"]] = (time.time(), out)
         except Exception as exc:
             out["error"] = type(exc).__name__
         return out
 
     with ThreadPoolExecutor(max_workers=6) as pool:
-        data = list(pool.map(one, symbols))
-    # no prices at all means no connection: try again in half a minute instead of ten
-    _market_cache.update(at=time.time(), data=data, keep=600 if any("price" in m for m in data) else 30)
-    return data
+        return list(pool.map(one, symbols))
 
 
-# ----------------------------------------------------------------------------
-# Optional local AI summary (Ollama, free, runs on your PC)
-# ----------------------------------------------------------------------------
-def ollama_models() -> list[str]:
-    try:
-        r = LOCAL.get(f"{OLLAMA}/api/tags", timeout=2)
-        r.raise_for_status()
-        return [m["name"] for m in r.json().get("models", [])]
-    except Exception:
-        return []
-
-
-def ai_summary(stories: list[dict], model: str) -> str:
-    lines = []
-    for n, s in enumerate(stories, 1):
-        lines.append(f"[{n}] {s['title']} ({s['source']}, {s['outlets']} outlets). {s.get('summary') or ''}")
-    prompt = (
-        "You are writing a morning briefing for a busy reader interested in finance, markets, business, "
-        "startups, economics and technology. Using ONLY the news items below, write 5 to 7 short bullet points "
-        "in plain, simple English. Each bullet: what happened and why it matters, in at most 2 sentences. "
-        "Do not add facts, numbers or names that are not in the items. End each bullet with the item numbers "
-        "it uses, like [3] or [2][5]. Start each bullet with '- '.\n\nItems:\n" + "\n".join(lines)
-    )
-    r = LOCAL.post(f"{OLLAMA}/api/generate", json={"model": model, "prompt": prompt, "stream": False,
-                                                       "options": {"temperature": 0.2}}, timeout=300)
-    r.raise_for_status()
-    text = r.json().get("response", "")
-    return re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()  # some models show their reasoning
+def impact_markets(impact: Impact, ids: list[str]) -> dict:
+    """Today's move of every market the given playbooks watch, judged against the usual direction."""
+    quotes = {q["symbol"]: q for q in fetch_markets(impact.symbols(ids))}
+    core = {m["symbol"] for m in impact.us_markets}
+    out = {}
+    for pid in ids:
+        pb = impact.by_id.get(pid) or {}
+        expect = (pb.get("us") or {}).get("expect", {})
+        us = []
+        for m in impact.us_markets:  # the US market first: S&P 500, Nasdaq, Dow, 10-year yield, dollar
+            q = quotes.get(m["symbol"], {})
+            e = expect.get(m["key"], "either")
+            us.append({**m, "expect": e, "price": q.get("price"), "change": q.get("change"),
+                       "verdict": verdict(e, q.get("change"))})
+        watch = []
+        for w in pb.get("watch", []):
+            if w["symbol"] in core:
+                continue  # already in the US rows
+            q = quotes.get(w["symbol"], {})
+            watch.append({**w, "price": q.get("price"), "change": q.get("change"),
+                          "verdict": verdict(w.get("expect", "either"), q.get("change"))})
+        out[pid] = {"us": us, "watch": watch}
+    return out
 
 
 # ----------------------------------------------------------------------------
@@ -559,6 +548,14 @@ def daily_portfolio(daily: "portfolio_daily.DailyPortfolio", sig: "signals.Signa
     daily.run(tickers, after=portfolio_alert(store), news=news)
 
 
+def nepse_alert(store: Store):
+    """One Windows notification per NEPSE trading day, after the close."""
+    def alert(res: dict) -> None:
+        if store.settings().get("nepse_notify", True) is not False:
+            signals.notify_windows(*nepse.notification(res))
+    return alert
+
+
 def pick_today(rec: "recommend.Recommender", brief: Brief, store: Store, more: bool = False) -> None:
     """Chooses the daily picks from your interests, saved stories, votes and the topics in today's news."""
     counts: dict[str, int] = {}
@@ -571,7 +568,7 @@ def pick_today(rec: "recommend.Recommender", brief: Brief, store: Store, more: b
 
 def make_handler(brief: Brief, store: Store, port: int, on_quit, on_show=None, sig: "signals.SignalStore | None" = None,
                  rec: "recommend.Recommender | None" = None, daily: "portfolio_daily.DailyPortfolio | None" = None,
-                 ideas: "buy_ideas.BuyIdeas | None" = None):
+                 ideas: "buy_ideas.BuyIdeas | None" = None, desk: "nepse.NepseDesk | None" = None):
     ui = HERE / "app_ui.html"
     widget = HERE / "widget.html"
     allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
@@ -629,8 +626,15 @@ def make_handler(brief: Brief, store: Store, port: int, on_quit, on_show=None, s
                 self._send(200, brief.ranked())
             elif url.path == "/api/markets":
                 self._send(200, fetch_markets(store.settings().get("markets", [])))
+            elif url.path == "/api/impact/markets":
+                ids = [i for i in (q.get("ids", [""])[0]).split(",") if i in brief.impact.by_id][:12]
+                self._send(200, impact_markets(brief.impact, ids))
             elif url.path == "/api/settings":
-                self._send(200, store.settings())
+                out = store.settings()
+                key = out.pop("groq_api_key", "")
+                out["groq_key_set"] = bool(key)  # the key itself never leaves the server
+                out["groq_key_hint"] = f"…{key[-4:]}" if len(key) > 8 else ""
+                self._send(200, out)
             elif url.path == "/api/picks" and rec is not None:
                 self._send(200, rec.view())
             elif url.path == "/api/ideas" and ideas is not None and sig is not None:
@@ -655,10 +659,14 @@ def make_handler(brief: Brief, store: Store, port: int, on_quit, on_show=None, s
                 daily_portfolio(daily, sig, store, force=bool(q.get("refresh")))
                 name = sig.portfolio_list(str(s.get("portfolio_list") or ""))
                 self._send(200, {**daily.view(sig.lists.get(name, [])), "notify": s.get("portfolio_notify", True) is not False})
+            elif url.path == "/api/nepse" and desk is not None:
+                if q.get("refresh") and desk.used:
+                    desk.run(after=nepse_alert(store), fresh=True)
+                elif desk.due():
+                    desk.run(after=nepse_alert(store))
+                self._send(200, {**desk.view(), "notify": store.settings().get("nepse_notify", True) is not False})
             elif url.path == "/api/ai/status":
-                models = ollama_models()
-                self._send(200, {"available": bool(models), "models": models,
-                                 "model": store.settings().get("ai_model") or (models[0] if models else "")})
+                self._send(200, ai.status(store.settings()))
             else:
                 self._send(404, {"error": "not found"})
 
@@ -691,12 +699,14 @@ def make_handler(brief: Brief, store: Store, port: int, on_quit, on_show=None, s
                         webbrowser.open(link)
                     self._send(200, {"ok": True})
                 elif path == "/api/ai/summary":
-                    models = ollama_models()
-                    model = store.settings().get("ai_model") or (models[0] if models else "")
-                    if not model:
-                        return self._send(400, {"error": "Ollama is not running or has no model installed."})
-                    stories = body.get("stories") or []
-                    self._send(200, {"model": model, "text": ai_summary(stories[:15], model)})
+                    stories = (body.get("stories") or [])[:15]
+                    text, label = ai.generate(ai.summary_prompt(stories), store.settings())
+                    self._send(200, {"model": label, "text": text})
+                elif path == "/api/ai/impact":
+                    story = body.get("story") or {}
+                    playbook = brief.impact.by_id.get(str(story.get("impact") or ""))
+                    text, label = ai.generate(ai_prompt(story, playbook), store.settings())
+                    self._send(200, {"model": label, "text": text})
                 elif path == "/api/signals/lists" and sig is not None:
                     text = str(body.get("text", ""))
                     if len(text) > 200_000:
@@ -715,6 +725,19 @@ def make_handler(brief: Brief, store: Store, port: int, on_quit, on_show=None, s
                         sig.save_lists({**sig.lists, name: have + [t for t in found if t not in have]})
                         sig.run_portfolio(name)
                     self._send(200, {"ok": True})
+                elif path == "/api/nepse/add" and desk is not None:
+                    text = str(body.get("text", ""))
+                    if len(text) > 1_000_000:
+                        raise ValueError("That is too much text at once. Paste it in parts.")
+                    got = desk.add(text)
+                    desk.run(after=nepse_alert(store))
+                    self._send(200, got)
+                elif path == "/api/nepse/remove" and desk is not None:
+                    desk.remove(str(body.get("id", "")))
+                    desk.run(after=nepse_alert(store))
+                    self._send(200, {"ok": True})
+                elif path == "/api/nepse/check" and desk is not None:
+                    self._send(200, desk.check(str(body.get("symbol", "")), nepse.typed_amount(body.get("amount"))))
                 elif path == "/api/signals/scan" and sig is not None:
                     if not sig.lists:
                         raise ValueError("Add a watchlist first.")
@@ -739,6 +762,8 @@ def make_handler(brief: Brief, store: Store, port: int, on_quit, on_show=None, s
                     threading.Thread(target=on_quit, daemon=True).start()
                 else:
                     self._send(404, {"error": "not found"})
+            except ai.AIError as exc:
+                self._send(400, {"error": str(exc)})
             except ValueError as exc:
                 self._send(400, {"error": str(exc)})
             except requests.RequestException as exc:
@@ -880,8 +905,9 @@ def main(argv: list[str] | None = None) -> int:
     rec = recommend.Recommender(folder)
     daily = portfolio_daily.DailyPortfolio(folder)
     ideas = buy_ideas.BuyIdeas(folder)
+    desk = nepse.NepseDesk(folder)
     sig.each = ideas.collect
-    server.RequestHandlerClass = make_handler(brief, store, port, quit_app, show, sig, rec, daily, ideas)
+    server.RequestHandlerClass = make_handler(brief, store, port, quit_app, show, sig, rec, daily, ideas, desk)
 
     # Fetch now if the cache is missing or old, then again every refresh_minutes.
     def scheduler():
@@ -911,8 +937,12 @@ def main(argv: list[str] | None = None) -> int:
             if rec.due():
                 pick_today(rec, brief, store)
 
+        def nepal_shares():
+            if desk.due():
+                desk.run(after=nepse_alert(store))
+
         while not stop.is_set():
-            for job in (news, scan, holdings, portfolio_analysis, big_jumps, picks):
+            for job in (nepal_shares, news, scan, holdings, portfolio_analysis, big_jumps, picks):
                 try:
                     job()
                 except Exception as exc:  # one failing job must not stop the others, or tomorrow's updates

@@ -14,8 +14,8 @@
           "more_headlines": 6,
           "feeds": [
             {
-              "name": "VentureBeat AI",
-              "url": "https://news.google.com/rss/search?hl=en-US&gl=US&ceid=US:en&q=site%3Aventurebeat.com+when%3A1d",
+              "name": "Reuters, Bloomberg, WSJ, FT, TechCrunch: AI",
+              "url": "https://news.google.com/rss/search?hl=en-US&gl=US&ceid=US:en&q=%28intitle%3AAI+OR+intitle%3AOpenAI+OR+intitle%3AAnthropic+OR+intitle%3ADeepSeek+OR+intitle%3AGemini+OR+intitle%3Achatbot%29+%28site%3Areuters.com+OR+site%3Abloomberg.com+OR+site%3Awsj.com+OR+site%3Aft.com+OR+site%3Atechcrunch.com%29+when%3A1d",
               "split_source": true,
               "summary": false
             },
@@ -43,6 +43,12 @@
           "more_headlines": 6,
           "feeds": [
             {
+              "name": "Reuters, Bloomberg, WSJ, FT: chips & robots",
+              "url": "https://news.google.com/rss/search?hl=en-US&gl=US&ceid=US:en&q=%28intitle%3Achip+OR+intitle%3Achips+OR+intitle%3Asemiconductor+OR+intitle%3ANvidia+OR+intitle%3ATSMC+OR+intitle%3Arobot+OR+intitle%3Arobots%29+%28site%3Areuters.com+OR+site%3Abloomberg.com+OR+site%3Awsj.com+OR+site%3Aft.com%29+when%3A1d",
+              "split_source": true,
+              "summary": false
+            },
+            {
               "name": "IEEE Spectrum",
               "url": "https://spectrum.ieee.org/feeds/feed.rss"
             },
@@ -53,10 +59,6 @@
             {
               "name": "Hackaday",
               "url": "https://hackaday.com/blog/feed/"
-            },
-            {
-              "name": "Electronic Design",
-              "url": "https://www.electronicdesign.com/rss"
             },
             {
               "name": "All About Circuits",
@@ -88,6 +90,10 @@
             {
               "name": "Ars Technica",
               "url": "https://feeds.arstechnica.com/arstechnica/index"
+            },
+            {
+              "name": "The Hacker News (security)",
+              "url": "https://thehackernews.com/feeds/posts/default"
             },
             {
               "name": "BleepingComputer",
@@ -152,6 +158,12 @@
           "top_stories": 12,
           "more_headlines": 10,
           "feeds": [
+            {
+              "name": "Reuters, Bloomberg, WSJ, FT: markets",
+              "url": "https://news.google.com/rss/search?hl=en-US&gl=US&ceid=US:en&q=%28intitle%3Astocks+OR+intitle%3Ayields+OR+intitle%3Adollar+OR+intitle%3Agold+OR+intitle%3Aoil+OR+intitle%3Abonds+OR+intitle%3Ashares+OR+intitle%3Amarkets+OR+intitle%3Abitcoin%29+%28site%3Areuters.com+OR+site%3Abloomberg.com+OR+site%3Awsj.com+OR+site%3Aft.com%29+when%3A1d",
+              "split_source": true,
+              "summary": false
+            },
             {
               "name": "BBC Business",
               "url": "https://feeds.bbci.co.uk/news/business/rss.xml"
@@ -227,6 +239,12 @@
           "more_headlines": 8,
           "feeds": [
             {
+              "name": "Reuters, Bloomberg, WSJ, FT: economy",
+              "url": "https://news.google.com/rss/search?hl=en-US&gl=US&ceid=US:en&q=%28intitle%3Ainflation+OR+intitle%3AFed+OR+intitle%3AECB+OR+intitle%3ABOJ+OR+intitle%3Aeconomy+OR+intitle%3AGDP+OR+intitle%3Atariffs+OR+intitle%3Ajobs+OR+intitle%3Arates%29+%28site%3Areuters.com+OR+site%3Abloomberg.com+OR+site%3Awsj.com+OR+site%3Aft.com%29+when%3A1d",
+              "split_source": true,
+              "summary": false
+            },
+            {
               "name": "The Guardian Economics",
               "url": "https://news.google.com/rss/search?hl=en-US&gl=US&ceid=US:en&q=site%3Atheguardian.com+%28intitle%3Aeconomy+OR+intitle%3Ainflation+OR+intitle%3Arates+OR+intitle%3Agrowth%29+when%3A1d",
               "split_source": true,
@@ -247,6 +265,20 @@
             {
               "name": "Bank of England",
               "url": "https://www.bankofengland.co.uk/rss/news"
+            }
+          ]
+        },
+        {
+          "title": "Nepal: business & economy",
+          "top_stories": 5,
+          "more_headlines": 4,
+          "feeds": [
+            {
+              "name": "Google News: Nepal business",
+              "url": "https://news.google.com/rss/search?hl=en-US&gl=US&ceid=US:en&q=%28bank+OR+rupee+OR+NEPSE+OR+remittance+OR+economy+OR+investment%29+%28site%3Akathmandupost.com+OR+site%3Amyrepublica.nagariknetwork.com+OR+site%3Akhabarhub.com+OR+site%3Aonlinekhabar.com%29+when%3A1d",
+              "split_source": true,
+              "summary": false,
+              "only": "\\b(banks?|rastra|NRB|rupee|currency|nepse|IPO|shares?|stocks?|remittances?|econom\\w+|GDP|inflation|budget|tax\\w*|revenue|customs|trade|exports?|imports?|invest\\w*|loans?|interest|cooperatives?|insurance|business\\w*|compan\\w+|startups?|gold (price|rate|import|shortage)s?|fuel|petrol\\w*|electricity|hydropower|power (export|trade|market)|hotels?|touris\\w+|billion|million|crore|finance|financial|fin ?min)\\b"
             }
           ]
         },
