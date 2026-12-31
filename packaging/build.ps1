@@ -18,6 +18,7 @@ Set-Content -Path "build\version.txt" -Value $Version -Encoding ascii
     --add-data "$root\app_ui.html;." --add-data "$root\widget.html;." `
     --add-data "$root\build\version.txt;." `
     --add-data "$root\sources.json;." --add-data "$root\app_settings.json;." `
+    --add-data "$root\impact_playbooks.json;." `
     --add-data "$root\icon.ico;." --add-data "$root\assets\icon.png;assets" `
     --distpath dist --workpath build\pyinstaller --specpath build `
     "$root\app.py"
