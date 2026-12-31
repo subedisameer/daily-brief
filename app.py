@@ -36,6 +36,7 @@ Run:  python app.py            (opens the window)
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import json
 import os
@@ -738,6 +739,18 @@ def make_handler(brief: Brief, store: Store, port: int, on_quit, on_show=None, s
                     self._send(200, {"ok": True})
                 elif path == "/api/nepse/check" and desk is not None:
                     self._send(200, desk.check(str(body.get("symbol", "")), nepse.typed_amount(body.get("amount"))))
+                elif path == "/api/nepse/photo" and desk is not None:
+                    try:
+                        image = base64.b64decode(str(body.get("image", "")), validate=True)
+                    except ValueError:
+                        raise ValueError("That picture did not arrive whole. Try again.") from None
+                    self._send(200, desk.photo(image, "groq" if body.get("how") == "groq" else "pc", store.settings()))
+                elif path == "/api/nepse/limits" and desk is not None:
+                    desk.set_limits(body.get("limits") or {})
+                    desk.run(after=nepse_alert(store))
+                    self._send(200, {"ok": True})
+                elif path == "/api/nepse/explain" and desk is not None:
+                    self._send(200, desk.explain(str(body.get("symbol", "")), store.settings()))
                 elif path == "/api/signals/scan" and sig is not None:
                     if not sig.lists:
                         raise ValueError("Add a watchlist first.")

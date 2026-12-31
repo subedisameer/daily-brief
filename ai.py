@@ -18,7 +18,8 @@ import re
 import requests
 
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
-GROQ_MODEL = "openai/gpt-oss-120b"  # alternatives: openai/gpt-oss-20b (faster), llama-3.3-70b-versatile
+GROQ_MODEL = "openai/gpt-oss-120b"  # alternatives: openai/gpt-oss-20b (faster), qwen/qwen3.8-27b
+RETIRED = {"llama-3.3-70b-versatile"}  # Groq switched these off
 OLLAMA = "http://127.0.0.1:11434"
 # For addresses on this PC only. Python would otherwise send even these through a Windows proxy when one is on.
 LOCAL = requests.Session()
@@ -48,8 +49,9 @@ def status(settings: dict) -> dict:
     models = ollama_models()
     if groq_key(settings):
         model = settings.get("groq_model") or GROQ_MODEL
+        model = GROQ_MODEL if model in RETIRED else model
         return {"available": True, "provider": "groq", "model": model, "label": f"Groq ({model})",
-                "where": "cloud", "models": models}
+                "where": "cloud", "models": models, "groq": True}
     if models:
         model = settings.get("ai_model") if settings.get("ai_model") in models else models[0]
         return {"available": True, "provider": "ollama", "model": model, "label": f"{model} on your PC",
@@ -77,6 +79,10 @@ def groq_chat(key: str, model: str, prompt: str, timeout: int = 90) -> str:
             "messages": [{"role": "user", "content": prompt}]}
     if model.startswith("openai/gpt-oss"):
         body.update(reasoning_effort="low", include_reasoning=False)
+    return groq_post(key, body, timeout)
+
+
+def groq_post(key: str, body: dict, timeout: int = 90) -> str:
     try:
         r = requests.post(GROQ_URL, json=body, timeout=timeout,
                           headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})

@@ -156,10 +156,23 @@ same message twice is counted once. You can also type what you hold, like `NABIL
 - **What needs a look:** EDIS and payment reminders after a trade, book closes, big moves, shares falling on their own,
   new notices and positions that have grown too big. One Windows notification a day, after the 3 PM close.
 
+**A screenshot instead of typing.** Paste a screenshot of your holdings from MeroShare, TMS or your broker's app (Ctrl+V), drag over
+the table, and press *Read it on this PC*. The text reader built into Windows does the work, so the picture goes nowhere. You check
+the table, correct it if needed, and save. If a picture is too blurry, you can have it read by Groq with your own free key; that sends
+the marked part to Groq. Pictures are never saved.
+
+**A verdict on every share.** *Looks good*, *Mixed* or *Looks weak*, from five checks: is it falling on its own, its trend, its sector,
+its profit, and its price for that profit (P/E over the last four quarters). Every check shows its numbers. Next to it come your own
+limits, which you can change: a stop 10% below your average cost, at most 10% of your money in one share and 30% in one sector, at
+least 200 trading days of prices, and no buying more of a falling share. All of this is plain arithmetic on your PC. With a free Groq key or
+Ollama, *Explain in plain words* turns a verdict into a few sentences. The AI only gets public facts about the company, and any sentence with
+a number that is not in those facts is left out.
+
 About 60 chart rules and a machine-learning model were tested on about 270 NEPSE shares from June 2018 to December 2026.
 Most showed nothing dependable, including MACD, Supertrend and RSI, and are not used. The one result that held up in every
 period: a share falling while the NEPSE index was not did about 3% worse than others over the next three months. The start of
-`nepse.py` has the details. Any single share can do the opposite, and buying and selling once costs about 1%.
+`nepse.py` has the details. Profit growth, losses, P/E and the sector's last months were tested the same way and did not dependably pick better
+shares, so the verdict describes a share and forecasts nothing (`nepse_look.py`). Any single share can do the opposite, and buying and selling once costs about 1%.
 
 Your trades stay in `%APPDATA%\DailyBrief\nepse.json`; the client code and bank account in the messages are not saved. Prices and company
 data come from two free MIT-licensed projects, [yonepse](https://github.com/Shubhamnpk/yonepse) and

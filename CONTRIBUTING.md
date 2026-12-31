@@ -44,6 +44,8 @@ py -m venv .venv
 | `ai.py` | Optional explanations and summary with your own free Groq key, or Ollama |
 | `signals.py` | Watchlist signals, My portfolio news and Big jumps (25%+ green-candle alerts), from Yahoo Finance and Google News |
 | `nepse.py` | My NEPSE shares: reads broker messages, average cost, fees, tax and bonus shares, judges trades, follows companies |
+| `nepse_look.py` | The verdict on each NEPSE share, yearly profit and P/E, sector moves, your limits, and what the AI may see |
+| `holdings_photo.py` | Reads a screenshot of holdings with the Windows text reader (or Groq, on request) into a table to check |
 | `portfolio_daily.py` | The daily analysis on My portfolio: short-term and long-term views, risks, what changed, the notification |
 | `buy_ideas.py` | Buy ideas: the strongest stock of each watchlist and the five chart formations |
 | `recommend.py` | Daily picks: finding, choosing and remembering projects, tools, sites and videos (`python -m unittest discover tests`) |
