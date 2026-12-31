@@ -15,6 +15,7 @@ ranked so that the stories that matter to you come first:
     (Ollama). It is clearly labelled and every bullet links to its sources.
   * Signals: EMA trend and timing signals, headlines and earnings dates for your own
     watchlists (signals.py). Scans itself after every US close; can also send to Telegram.
+  * Buy ideas: the strongest stock of each watchlist, with chart formations as timing hints (buy_ideas.py).
   * My portfolio: the news that matters for your holdings, and after each US close a short-term and a
     long-term view of each one with the risks of the whole mix (portfolio_daily.py).
   * Daily picks: new projects, tools, sites, AI models and videos chosen for you every day,
@@ -49,6 +50,7 @@ import requests
 HERE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 sys.path.insert(0, str(HERE))
 from daily_brief import Item, cluster_items, fetch_feed, same_story, tokens  # noqa: E402
+import buy_ideas  # noqa: E402
 import portfolio_daily  # noqa: E402
 import recommend  # noqa: E402
 import signals  # noqa: E402
@@ -500,11 +502,16 @@ def signals_status(sig: "signals.SignalStore", store: Store) -> dict:
             "telegram_chat": s.get("signals_telegram_chat", ""), "has_token": bool(s.get("signals_telegram_token"))}
 
 
-def signals_after_scan(store: Store):
-    """Runs after each scan: sends the short report to Telegram when that is switched on."""
+def signals_after_scan(store: Store, sig: "signals.SignalStore", ideas: "buy_ideas.BuyIdeas | None" = None, telegram: bool = True):
+    """Runs after each scan: updates the buy ideas, and sends the short report to Telegram when that is switched on."""
     def after(res: dict) -> None:
         s = store.settings()
-        if s.get("signals_telegram_on") and s.get("signals_telegram_token") and s.get("signals_telegram_chat"):
+        if ideas is not None:
+            try:
+                ideas.update(res, sig.lists, sig.portfolio_list(str(s.get("portfolio_list") or "")))
+            except Exception as exc:
+                print(f"Buy ideas failed: {type(exc).__name__}: {exc}", file=sys.stderr)
+        if telegram and s.get("signals_telegram_on") and s.get("signals_telegram_token") and s.get("signals_telegram_chat"):
             try:
                 signals.send_telegram(s["signals_telegram_token"], s["signals_telegram_chat"], signals.text_report(res))
             except Exception as exc:
@@ -563,7 +570,8 @@ def pick_today(rec: "recommend.Recommender", brief: Brief, store: Store, more: b
 
 
 def make_handler(brief: Brief, store: Store, port: int, on_quit, on_show=None, sig: "signals.SignalStore | None" = None,
-                 rec: "recommend.Recommender | None" = None, daily: "portfolio_daily.DailyPortfolio | None" = None):
+                 rec: "recommend.Recommender | None" = None, daily: "portfolio_daily.DailyPortfolio | None" = None,
+                 ideas: "buy_ideas.BuyIdeas | None" = None):
     ui = HERE / "app_ui.html"
     widget = HERE / "widget.html"
     allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
@@ -625,6 +633,8 @@ def make_handler(brief: Brief, store: Store, port: int, on_quit, on_show=None, s
                 self._send(200, store.settings())
             elif url.path == "/api/picks" and rec is not None:
                 self._send(200, rec.view())
+            elif url.path == "/api/ideas" and ideas is not None and sig is not None:
+                self._send(200, ideas.view(sig))
             elif url.path == "/api/signals" and sig is not None:
                 self._send(200, signals_status(sig, store))
             elif url.path == "/api/jumps" and sig is not None:
@@ -708,7 +718,7 @@ def make_handler(brief: Brief, store: Store, port: int, on_quit, on_show=None, s
                 elif path == "/api/signals/scan" and sig is not None:
                     if not sig.lists:
                         raise ValueError("Add a watchlist first.")
-                    sig.run(after=signals_after_scan(store))
+                    sig.run(after=signals_after_scan(store, sig, ideas))
                     self._send(200, signals_status(sig, store))
                 elif path == "/api/signals/telegram-test":
                     s = store.settings()
@@ -869,7 +879,9 @@ def main(argv: list[str] | None = None) -> int:
     sig = signals.SignalStore(folder)
     rec = recommend.Recommender(folder)
     daily = portfolio_daily.DailyPortfolio(folder)
-    server.RequestHandlerClass = make_handler(brief, store, port, quit_app, show, sig, rec, daily)
+    ideas = buy_ideas.BuyIdeas(folder)
+    sig.each = ideas.collect
+    server.RequestHandlerClass = make_handler(brief, store, port, quit_app, show, sig, rec, daily, ideas)
 
     # Fetch now if the cache is missing or old, then again every refresh_minutes.
     def scheduler():
@@ -881,7 +893,9 @@ def main(argv: list[str] | None = None) -> int:
 
         def scan():
             if sig.due(str(store.settings().get("signals_time") or "")):
-                sig.run(after=signals_after_scan(store))
+                sig.run(after=signals_after_scan(store, sig, ideas))
+            elif ideas.result is None and sig.tried is None:  # first start of a version with buy ideas: don't wait for the next close
+                sig.run(after=signals_after_scan(store, sig, ideas, telegram=False))
 
         def holdings():
             s = store.settings()
