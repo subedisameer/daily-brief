@@ -69,6 +69,10 @@
   select.btn { padding: 6px 8px; }
   label.toggle { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 13px; cursor: pointer; }
 
+  .panel a, .hint a, .note a { color: var(--accent); }
+  /* these three act on news stories only */
+  body:not(.news) .controls:has(#refresh) > :not(#search) { display: none; }
+
   /* Markets */
   .markets { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 16px; scrollbar-width: thin; }
   .mkt { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 7px 12px; white-space: nowrap; box-shadow: var(--shadow); }
@@ -228,7 +232,7 @@
       <div class="meta-line" id="meta-line">Loading…</div>
     </div>
     <div class="controls">
-      <input type="search" id="search" placeholder="Search stories  ( / )">
+      <input type="search" id="search" placeholder="Search  ( / )">
       <label class="toggle"><input type="checkbox" id="hide-read"> Hide read</label>
       <button class="btn" id="mark-all">Mark all read</button>
       <button class="btn primary" id="refresh">Refresh</button>
@@ -342,6 +346,7 @@ async function api(path, body) {
 // ---------- time helpers
 function ago(iso) {
   const m = Math.max(0, Math.round((Date.now() - new Date(iso)) / 60000));
+  if (m < 1) return "just now";
   if (m < 60) return m + " min ago";
   const h = Math.round(m / 60);
   return h < 48 ? h + "h ago" : Math.round(h / 24) + "d ago";
@@ -421,6 +426,7 @@ function renderNav() {
            ${version ? `<div class="version">Version ${esc(version)}</div>` : ""}</div>`;
   $("#nav").innerHTML = html;
   document.body.style.setProperty("--view", catColor(view));
+  document.body.classList.toggle("news", !["picks", "portfolio", "jumps", "ideas", "signals"].includes(view));
 }
 function shortName(t) { return t.replace(/\s*Brief$/i, ""); }
 
@@ -484,7 +490,7 @@ function render() {
   if (!ed && !titles[view]) view = "top";
   $("#view-title").textContent = ed ? ed.title : titles[view];
   const nNew = [...allStories()].filter((s) => newIds.has(s.id)).length;
-  $("#meta-line").innerHTML = (nNew ? `<b>${nNew} new</b> since you last looked · ` : "") + `Past ${data.hours} hours · updated ${data.age_minutes < 1 ? "just now" : ago(data.fetched)} (${esc(clock(data.fetched))}) · ${data.feeds_ok} of ${data.feeds_total} sources responded${data.busy ? " · <b>refreshing…</b>" : ""}`;
+  $("#meta-line").innerHTML = (nNew ? `<b>${nNew} new</b> since you last looked · ` : "") + `Past ${data.hours} hours · updated ${ago(data.fetched)} (${esc(clock(data.fetched))}) · ${data.feeds_ok} of ${data.feeds_total} sources responded${data.busy ? " · <b>refreshing…</b>" : ""}`;
   $("#refresh").disabled = data.busy;
   $("#refresh").textContent = data.busy ? "Refreshing…" : "Refresh";
 

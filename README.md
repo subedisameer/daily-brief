@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>The news that moves money, markets and technology. Nothing else.</b><br>
-  A Windows desktop app, a desktop widget and a Telegram bot that turn 56 trusted sources into one short, ranked brief.
+  A Windows desktop app, a desktop widget and a Telegram bot that turn 60 trusted sources into one short, ranked brief.
 </p>
 
 <p align="center">
@@ -26,8 +26,8 @@ Every morning there are thousands of headlines. Maybe twenty of them matter to s
 **money markets, finance, business, startups, the economy and technology**. The rest is deals, reviews,
 quizzes, "10 best laptops" lists and the same story rewritten by fifty outlets.
 
-Daily Brief reads 56 sources (wire services, central banks, The Economist, Economic Times, IEEE Spectrum,
-EE Times, TechCrunch, CNBC and more), keeps only the past 24 hours, throws away the noise, and ranks
+Daily Brief reads 60 sources (Reuters, Bloomberg, WSJ and FT headlines, central banks, The Economist, Economic Times,
+IEEE Spectrum, EE Times, TechCrunch, CNBC and more), keeps only the past 24 hours, throws away the noise, and ranks
 what is left with one simple idea:
 
 > **A story that many independent newsrooms report, on a topic you care about, is probably important.**
@@ -39,7 +39,7 @@ There is no AI rewriting the news. Every headline and excerpt is the publisher's
 | | |
 |---|---|
 | **Desktop app** | A clean reading window: *Top today*, then Technology, Business & Startups, and Economy & World. Read stories fade, you can save or hide stories, and a market strip shows the S&P 500, Nasdaq, Nifty 50, US 10-year yield, dollar, gold, oil and bitcoin. |
-| **What it means** | Big market-moving news (a central-bank rate move, an oil shock, new tariffs, a war, a bank failure...) gets a **⚡ What happens next** panel: the effect on the US market first (indices, yields, dollar, and the US sectors and stocks likely to gain or lose), what usually follows, what is less likely, which markets to watch with today's live moves, what it means for Nepal and South Asia, and what happened last time. |
+| **What it means** | Big market-moving news (a central-bank rate move, an oil shock, new tariffs, a war, a bank failure...) gets a **What happens next** panel: the effect on the US market first (indices, yields, dollar, and the US sectors and stocks likely to gain or lose), what usually follows, what is less likely, which markets to watch with today's live moves, what it means for Nepal and South Asia, and what happened last time. |
 | **Desktop widget** | A small window in the corner of your screen with the top headlines and live prices. It can start when you sign in to Windows. |
 | **Daily picks** | Eight new projects, tools, sites, AI models and videos chosen for you every day, each with the reason it was picked. Vote *Useful* or *Not for me* and the next days follow your taste. Every past day is kept, and nothing is recommended twice. |
 | **My portfolio** | After every US market close, a short-term and a long-term view of each stock, fund and coin you own, the top 3 things to look at, the risks of the whole mix and what is coming up in the next two weeks, with one Windows notification a day. Plus only the news that matters: earnings, filings, analyst and management changes, deals, legal news and big moves. |
@@ -59,12 +59,13 @@ There is no AI rewriting the news. Every headline and excerpt is the publisher's
 ## How a story earns its place
 
 1. **Only the past 24 hours.** Items without a publish date are dropped, because they can't be proven recent.
-2. **Same story, one card.** Headlines from different outlets about the same event are merged, and the card says
-   "5 outlets" and links to each of them so you can compare coverage.
-3. **Your interests count.** Money markets and rates, global summits (G20, G7, IMF, World Bank, OPEC, Davos) weigh the
-   most, then markets, earnings, economy, startups, AI, chips, robotics and quantum. Matching stories get tags that
+2. **Same event, one card.** Reports of one event are merged across all sections, also when the headlines use different
+   words. The card says "5 outlets" and links to each of them. More outlets rank a story higher; sites the app doesn't
+   know count less, and a headline that only asks a question ranks lower.
+3. **Your interests count.** Money markets and rates weigh the most, then global summits (G20, G7, IMF, World Bank,
+   OPEC, Davos), markets, earnings, economy, startups, AI, chips, robotics and quantum. Matching stories get tags that
    say *why* they matter, and funding rounds show the amount ("Raised $8.2M").
-4. **Noise goes to its own tab.** Deals, reviews, gift guides, quizzes, celebrity news and "best of" lists move to
+4. **Noise goes to its own tab.** Deals, reviews, gift guides, quizzes, celebrity news, stock-tip articles and "best of" lists move to
    *Filtered out*. Nothing is deleted, so you can always check what was hidden.
 5. **Balance.** *Top today* takes at most three stories from any one section (two from geopolitics), so one busy
    topic can't crowd out the rest.
@@ -168,7 +169,7 @@ did no better than red ones.
 ## What it means: what happens next
 
 You read "Bank of Japan raises rates to 1.5%". Instead of searching what that means, open the story's
-**⚡ What happens next** panel (or the *What it means* tab, or `/impact` in Telegram):
+**What happens next** panel (or the *What it means* tab, or `/impact` in Telegram):
 
 * **US market first:** how the S&P 500, Nasdaq, Dow, the 10-year Treasury yield and the dollar usually react,
   with *today's* move next to each, marked "moving as usual" or "moving the other way so far", plus the US
@@ -210,8 +211,8 @@ outage) keeps showing its last good headlines instead of vanishing.
 | Brief | Sections | Examples |
 |---|---|---|
 | Technology | AI & ML · Electronics, Chips & Robotics · IT, Software & Security · General Tech | IEEE Spectrum, EE Times, Hackaday, The Robot Report, Tom's Hardware, Ars Technica, The Register, BleepingComputer, Hugging Face, MIT Technology Review |
-| Business, Finance & Startups | Business & Markets · Startups & Venture | CNBC, MarketWatch, BBC Business, NPR, TechCrunch, Crunchbase News, Sifted, Inc42 |
-| Economy & World | Economy & Policy · Global events (G20, G7, IMF & summits) · The Economist & Economic Times · Geopolitics (kept short) | Federal Reserve, ECB, Bank of England, The Economist, Economic Times, Google News event search, BBC World, Al Jazeera, UN News |
+| Business, Finance & Startups | Business & Markets · Startups & Venture | Reuters, Bloomberg, WSJ and FT headlines, CNBC, MarketWatch, BBC Business, NPR, TechCrunch, Crunchbase News, Sifted, Inc42 |
+| Economy & World | Economy & Policy · Nepal: business & economy · Global events (G20, G7, IMF & summits) · The Economist & Economic Times · Geopolitics (kept short) | Reuters, Bloomberg, WSJ and FT headlines, Federal Reserve, ECB, Bank of England, The Economist, Economic Times, Google News event search, BBC World, Al Jazeera, UN News |
 
 Every source lives in [`sources.json`](sources.json). The **Sources** tab in the app shows which feeds failed on the
 last refresh, so a gap never looks like a quiet news day.
@@ -247,7 +248,7 @@ easiest way to find a new group's id.
 ```mermaid
 flowchart LR
     subgraph Sources
-      RSS[56 RSS feeds<br/>news, central banks,<br/>magazines, tech press]
+      RSS[60 RSS feeds<br/>news, central banks,<br/>magazines, tech press]
     end
     subgraph PC[Your Windows PC]
       APP[Desktop app<br/>& widget]
@@ -334,7 +335,7 @@ A bot can only have one receiver, so other tools that poll the same bot stop rec
 ## Honest limits
 
 * Headlines are only as good as the feeds. Some sites block automated readers, and the Sources tab shows which ones failed.
-* Merging "the same story" is deliberately cautious, so related stories sometimes stay separate.
+* Matching reports of the same event works on words, so now and then two related stories share a card or one event has two.
 * Market prices come from Yahoo Finance's public data and can be delayed.
 * Watchlist signals depend on the same free Yahoo data, which has no guarantee: if Yahoo changes it, scans can fail until the code is updated.
 * Big jumps uses Yahoo's free stock screener. If Yahoo refuses it, the app falls back to Yahoo's ready-made gainer lists, which can miss some small companies. Notifications only arrive while the app or its desktop widget is open. The "with Widget" installer can start the widget when you sign in to Windows.

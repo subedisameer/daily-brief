@@ -4,13 +4,14 @@ import sys
 import tempfile
 import threading
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import app  # noqa: E402
 import daily_brief  # noqa: E402
+import signals  # noqa: E402
 from daily_brief import Item  # noqa: E402
 from impact import Impact  # noqa: E402
 from ranking import Ranker, build_story, group_events, story_id  # noqa: E402
@@ -238,6 +239,51 @@ class Feeds(unittest.TestCase):
         for f in feeds:
             if "only" in f:
                 daily_brief.re.compile(f["only"])
+
+
+class Prices(unittest.TestCase):
+    def test_gold_without_daily_bars_still_gets_a_change(self):
+        def get(url, params=None, **kw):
+            before = {"5d": 90.0, "1d": 100.0}[params["range"]]
+            return mock.Mock(json=lambda: {"chart": {"result": [{"meta": {"regularMarketPrice": 101.0, "chartPreviousClose": before}, "indicators": {"quote": [{}]}}]}})
+
+        app._quote_cache.pop("TEST=F", None)
+        with mock.patch.object(app.requests, "get", side_effect=get) as asked:
+            got = app.fetch_markets([{"symbol": "TEST=F", "name": "Gold"}])[0]
+            app.fetch_markets([{"symbol": "TEST=F", "name": "Gold"}])
+        self.assertAlmostEqual(got["change"], 1.0)
+        self.assertEqual(asked.call_count, 2)  # the second time comes from memory
+
+
+class Scan(unittest.TestCase):
+    def bars(self):
+        d0 = date(2026, 1, 1)
+        return [dict(t=d0 + timedelta(days=n), o=c, h=c * 1.01, l=c * 0.99, c=c, v=1e6, a=c) for n in range(260) for c in [100 + n * 0.1]]
+
+    def scan(self, known, news=()):
+        meta = {"longName": "Exxon Mobil Corporation", "instrumentType": "EQUITY"}
+        with mock.patch.object(signals.Yahoo, "crumb", lambda y: "x"), \
+                mock.patch.object(signals.Yahoo, "history", lambda y, s: (self.bars(), meta)), \
+                mock.patch.object(signals.Yahoo, "news", lambda y, s, **k: [dict(title=t, tone="") for t in news]), \
+                mock.patch.object(signals.Yahoo, "events", side_effect=lambda s: dict(earnings="2099-01-05", target=250.0, target_upside=1.0)) as ask:
+            row = signals.scan({"A": ["XOM"]}, known=known)["rows"][0]
+        return row, ask.call_count
+
+    def test_earnings_and_targets_are_kept_for_three_days(self):
+        known, today = {}, datetime.now(timezone.utc).date()
+        row, asked = self.scan(known)
+        self.assertEqual((asked, row["earnings"]), (1, "2099-01-05"))
+        self.assertAlmostEqual(row["target_upside"], round((250 / row["price"] - 1) * 100, 1))
+        self.assertEqual(self.scan(known)[1], 0)
+        known["XOM"]["seen"] = (today - timedelta(days=3)).isoformat()
+        self.assertEqual(self.scan(known)[1], 1)
+        known["XOM"].update(seen=(today - timedelta(days=1)).isoformat(), earnings=(today + timedelta(days=4)).isoformat())
+        self.assertEqual(self.scan(known)[1], 1)  # a date this near may still move
+        self.assertFalse(signals.events_fresh("damaged", today))
+
+    def test_only_headlines_about_the_company(self):
+        row, _ = self.scan({}, ["Exxon expands in Guyana", "Best airline credit cards (2027)", "XOM stock rises", "3 stocks to buy: Exxon and more"])
+        self.assertEqual([n["title"] for n in row["news"]], ["Exxon expands in Guyana", "XOM stock rises"])
 
 
 if __name__ == "__main__":

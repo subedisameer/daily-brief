@@ -191,7 +191,8 @@ class Brief:
         self.raw: dict | None = None  # fetched items, so settings changes re-rank without refetching
         self.impact = Impact(HERE / "impact_playbooks.json")
         self.ranking = threading.Lock()  # one ranking at a time; the second caller gets the same result
-        self.rank_key: tuple | None = None
+        self.rank_raw: dict | None = None  # the news and the state the kept ranking was made from
+        self.rank_key: tuple = ()
         self.rank_data: dict = {}
         if cache_path.exists():
             try:
@@ -332,10 +333,10 @@ class Brief:
         if raw is None:
             return {"empty": True, "busy": self.busy}
         self.impact.reload()  # picks up edits to impact_playbooks.json without a restart
-        key = (id(raw), self.store.version, self.impact.mtime)
+        key = (self.store.version, self.impact.mtime)
         with self.ranking:
-            if self.rank_key != key:
-                self.rank_data, self.rank_key = self._rank(raw), key
+            if self.rank_raw is not raw or self.rank_key != key:
+                self.rank_data, self.rank_raw, self.rank_key = self._rank(raw), raw, key
             data = self.rank_data
         age = datetime.now(timezone.utc) - raw["fetched"]
         return {**data, "busy": self.busy, "age_minutes": int(age.total_seconds() // 60)}
@@ -423,12 +424,18 @@ def fetch_markets(symbols: list[dict]) -> list[dict]:
         if hit and time.time() - hit[0] < 600:
             return {**hit[1], "name": m["name"], "suffix": m.get("suffix", "")}
         out = {"name": m["name"], "symbol": m["symbol"], "suffix": m.get("suffix", "")}
-        try:
+
+        def chart(days: str) -> dict:
             r = requests.get(f"https://query1.finance.yahoo.com/v8/finance/chart/{m['symbol']}",
-                             params={"range": "5d", "interval": "1d"}, headers={"User-Agent": UA}, timeout=10)
+                             params={"range": days, "interval": "1d"}, headers={"User-Agent": UA}, timeout=10)
             r.raise_for_status()
-            res = r.json()["chart"]["result"][0]
-            price, change = price_and_change(res)
+            return r.json()["chart"]["result"][0]
+
+        try:
+            price, change = price_and_change(chart("5d"))
+            if change is None:  # gold and oil: the one-day chart knows yesterday's settlement
+                before = chart("1d")["meta"].get("chartPreviousClose")
+                change = (price / before - 1) * 100 if before else None
             out.update(price=price, change=change)
             _quote_cache[m["symbol"]] = (time.time(), out)
         except Exception as exc:

@@ -289,7 +289,7 @@ def analyse(bars: list[dict]) -> dict:
 
     sig, score = [], 0
     if x921 == 1 and last > e200[-1]:
-        sig.append("Buy trigger: 9 EMA crossed above 21 EMA, above the 200 EMA"); score += 3
+        sig.append("9 EMA crossed above 21 EMA, above the 200 EMA"); score += 3
     if x921 == 1 and last <= e200[-1]:
         sig.append("Early bounce: 9 EMA crossed above 21 EMA, still below the 200 EMA"); score += 1
     if touch21 or touch50:
@@ -428,8 +428,10 @@ def scan(lists: dict[str, list[str]], workers: int = 8, with_news: bool = True, 
     if with_news:
         flagged = [r for r in rows if r["bucket"] != BUCKETS[4]]
         with ThreadPoolExecutor(max_workers=workers) as pool:
-            for r, n in zip(flagged, pool.map(lambda r: yh.news(r["ticker"]), flagged)):
-                r["news"] = n
+            for r, n in zip(flagged, pool.map(lambda r: yh.news(r["ticker"], n=12), flagged)):
+                # Yahoo mixes in articles about other companies, and advice pieces ("3 stocks to buy")
+                keys = [r["ticker"]] if r["type"] == "ETF" else company_keys(r["ticker"], r["name"])
+                r["news"] = [x for x in n if names_it(x["title"], keys) and not FLUFF.search(x["title"])][:6]
     for r in rows:
         r["call"] = call(r)
     counts = {b: sum(1 for r in rows if r["bucket"] == b) for b in BUCKETS}
@@ -502,12 +504,13 @@ def fund_underlying(name: str, ticker: str) -> str | None:
     return None
 
 
+def names_it(title: str, keys: list[str]) -> bool:
+    return any(re.search(r"\b" + re.escape(k) + r"\b", title, re.I) for k in keys if k)
+
+
 def matters(title: str, keys: list[str]) -> str | None:
     """The reason a headline matters, or None. It must name the company (or ticker) and not be advice fluff."""
-    low = title.lower()
-    if not any(re.search(r"\b" + re.escape(k.lower()) + r"\b", low) for k in keys if k):
-        return None
-    if FLUFF.search(title):
+    if not names_it(title, keys) or FLUFF.search(title):
         return None
     for label, pat in _MATTERS:
         if pat.search(title):

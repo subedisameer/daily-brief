@@ -69,7 +69,7 @@ const post = (path, body) => fetch(path, { method: "POST", headers: H, body: JSO
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 let data = null, tab = "top";
 // the same category colors as the app
-const catColor = (id) => { const m = /^(top|tech|business|econom)/.exec(id || ""); return m ? `var(--c-${m[1] === "econom" ? "economy" : m[1]})` : "var(--accent)"; };
+const catColor = (id) => { if (id === "impact") return "#9333a8"; const m = /^(top|tech|business|econom)/.exec(id || ""); return m ? `var(--c-${m[1] === "econom" ? "economy" : m[1]})` : "var(--accent)"; };
 
 function tabs() {
   const t = [["top", "Top"]];
