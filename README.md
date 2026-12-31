@@ -41,7 +41,7 @@ There is no AI rewriting the news. Every headline and excerpt is the publisher's
 | **Desktop app** | A clean reading window: *Top today*, then Technology, Business & Startups, and Economy & World. Read stories fade, you can save or hide stories, and a market strip shows the S&P 500, Nasdaq, Nifty 50, US 10-year yield, dollar, gold, oil and bitcoin. |
 | **Desktop widget** | A small window in the corner of your screen with the top headlines and live prices. It can start when you sign in to Windows. |
 | **Daily picks** | Eight new projects, tools, sites, AI models and videos chosen for you every day, each with the reason it was picked. Vote *Useful* or *Not for me* and the next days follow your taste. Every past day is kept, and nothing is recommended twice. |
-| **My portfolio** | Only the news that matters for what you own: earnings and guidance, filings and share sales, analyst changes, management changes, deals, legal news and big moves, plus upcoming earnings dates. For 2x and 3x funds it reads the news of the stock behind them. |
+| **My portfolio** | After every US market close, a short-term and a long-term view of each stock, fund and coin you own, the top 3 things to look at, the risks of the whole mix and what is coming up in the next two weeks, with one Windows notification a day. Plus only the news that matters: earnings, filings, analyst and management changes, deals, legal news and big moves. |
 | **Big jumps** | Every stock on Nasdaq, NYSE or NYSE American that is up 25% or more today on a green candle, with the headlines that explain the move. A Windows notification pops up for each new one, and a Telegram message if you set that up. |
 | **Watchlist signals** | Paste or import your watchlists and get EMA trend and timing signals, the latest headlines and upcoming earnings for every ticker, sorted into *entry*, *exit or trim*, *wait for earnings* and *watch*. It scans itself after every US market close and can send the result to your own Telegram bot. Free: no account, API key or AI. |
 | **Telegram bot** | Send `/brief` to the bot in a private chat or a group and get the headlines with links about a minute later. |
@@ -122,6 +122,22 @@ checks them every hour while the app is open and shows only headlines from the p
 are about earnings, filings, analyst or management changes, deals, legal or regulatory news, or a big move (5% in a day,
 10% for 2x funds). Advice pieces ("Should you buy…?", "Top 5 stocks…") are left out. Headlines come from Yahoo Finance
 and Google News, in the publishers' own words.
+
+After each US close (4:15 PM in New York, 2 or 3 AM in Nepal), or as soon as you next open the app or the widget, it also
+analyses every holding on that day's closing prices and shows one Windows notification:
+
+- **Days to weeks:** a trend light. *Up* when the 9-day average is above the 21-day, the 21-day above the 50-day and the
+  price above the 200-day. *Down* when the 9-day is below the 21-day and the price below the 200-day. Otherwise *Mixed*.
+  2x, 3x and inverse funds also get *Keep*, *Tighten stop* or *Exit signal*.
+- **2 to 5 years:** *Hold*, *Add on weakness*, *Review thesis* or *Consider exiting*, from the longer trend, sales growth,
+  profit and analysts' estimate changes. A 2x fund is judged on the stock behind it. Press *Show the checks* to see why.
+- **The whole mix:** how much sits in 2x funds, your largest holding, cash, how hard it moves with the S&P 500, and pairs
+  that move together. For your account value, gain and real weights, press *Position sizes* and enter lines like
+  `AAPL 10 @ 182.50` and `CASH 1500`. They stay on your PC.
+
+Tested on 99 well-known US stocks from 2018 to 2026, the trend light showed risk, not direction: a month later, stocks
+marked *Down* had done as well as those marked *Up*, but with deeper falls on the way. The same held for the exit signal
+on 2x and 3x funds. These are research opinions, not orders, and nothing here places trades.
 
 **Big jumps.** While the US market is open (9:30 AM to 4 PM New York time, 8:15 PM to 2:45 AM in Nepal) the app
 checks Yahoo Finance's free screener every 15 minutes for stocks up 25% or more on the day, priced above $1, with at
