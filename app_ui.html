@@ -12,14 +12,14 @@
     --line: #e3e6ea; --accent: #1f4f8a; --accent-soft: #e7eef8; --up: #137a3f; --down: #b3261e;
     --chip: #eef0f3; --hot: #8a4b00; --hot-soft: #fdf0dc; --shadow: 0 1px 2px rgba(16, 24, 40, .06);
     /* one color per category */
-    --c-top: #a86200; --c-picks: #7b3fc4; --c-portfolio: #137a3f; --c-jumps: #c62828; --c-ideas: #0a7d5c; --c-impact: #9333a8; --c-tech: #1d5fbf; --c-business: #c2410c; --c-economy: #b0266b; --c-signals: #5f6f00; --c-saved: #0e7490; --c-noise: #5d6875; --c-health: #4f46e5;
+    --c-top: #a86200; --c-picks: #7b3fc4; --c-portfolio: #137a3f; --c-nepse: #8a4a1f; --c-jumps: #c62828; --c-ideas: #0a7d5c; --c-impact: #9333a8; --c-tech: #1d5fbf; --c-business: #c2410c; --c-economy: #b0266b; --c-signals: #5f6f00; --c-saved: #0e7490; --c-noise: #5d6875; --c-health: #4f46e5;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #12161b; --panel: #1a2027; --ink: #e6e9ed; --muted: #a2acb7; --faint: #75808c;
       --line: #2a323b; --accent: #7fb0ec; --accent-soft: #1f2d3d; --up: #4cc27f; --down: #ff7b72;
       --chip: #252d36; --hot: #f0b45c; --hot-soft: #33281a; --shadow: none;
-      --c-top: #f5b942; --c-picks: #b794f6; --c-portfolio: #4cc27f; --c-jumps: #ff7b72; --c-ideas: #2fd9a4; --c-impact: #e08bff; --c-tech: #6fa8ff; --c-business: #fb923c; --c-economy: #f472b6; --c-signals: #c6d84a; --c-saved: #22d3ee; --c-noise: #a2acb7; --c-health: #8f93ff;
+      --c-top: #f5b942; --c-picks: #b794f6; --c-portfolio: #4cc27f; --c-nepse: #e0a070; --c-jumps: #ff7b72; --c-ideas: #2fd9a4; --c-impact: #e08bff; --c-tech: #6fa8ff; --c-business: #fb923c; --c-economy: #f472b6; --c-signals: #c6d84a; --c-saved: #22d3ee; --c-noise: #a2acb7; --c-health: #8f93ff;
     }
   }
   * { box-sizing: border-box; }
@@ -169,6 +169,13 @@
   .facts { display: flex; flex-wrap: wrap; gap: 8px 26px; margin-bottom: 6px; }
   .facts .n { font-size: 12px; color: var(--muted); } .facts .v { font-weight: 600; font-variant-numeric: tabular-nums; }
   .plain { margin: 6px 0 0; padding-left: 18px; font-size: 14px; } .plain li { margin: 3px 0; }
+
+  /* My NEPSE shares */
+  #nep-text { width: 100%; min-height: 96px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); font: 13px/1.5 Consolas, ui-monospace, monospace; resize: vertical; display: block; }
+  #nep-check input { cursor: text; }
+  .nep-checks { list-style: none; margin: 6px 0 0; padding: 0; font-size: 14px; }
+  .nep-checks li { display: flex; margin: 3px 0; }
+  .nep-checks .mark { flex: none; width: 44px; font-size: 12px; font-weight: 600; line-height: 21px; }
 
   /* Buy ideas. The chart's colors are fixed: they mean the same thing on every card. */
   :root { --idea-bg: #ecfdf3; --good-zone: #12b76a; --calm-zone: #2e90fa; --old-high: #f79009; --stop: #f04438; --avg50: #2e90fa; --avg200: #98a2b3; }
@@ -322,7 +329,7 @@ let version = "";
 let lost = false;   // the app didn't answer the last time we asked for the news
 let data = null, view = localStorage.getItem("view") || "top", ai = { available: false, models: [] };
 let readSet = new Set(), savedMap = new Map(), aiText = null, aiStories = [], aiBusy = false;
-let sig = null, sigList = localStorage.getItem("sigList") || "", sigAll = false, folio = null, daily = null, jumps = null, picks = null, picksTab = "today", ideas = null;
+let sig = null, sigList = localStorage.getItem("sigList") || "", sigAll = false, folio = null, daily = null, nep = null, jumps = null, picks = null, picksTab = "today", ideas = null;
 let impactShown = false, openImpact = new Set(), impactMkts = {}, impactAi = {}, impactAiBusy = new Set();
 // "NEW" = arrived since you last looked. Ids you have seen are remembered on this PC.
 let seenIds = new Set(JSON.parse(localStorage.getItem("seenIds") || "[]")), newIds = new Set();
@@ -390,6 +397,7 @@ const LOOK = {
   top: svg('<path d="M12 3l2.7 5.8 6.3.7-4.7 4.3 1.3 6.2L12 16.9 6.4 20l1.3-6.2L3 9.5l6.3-.7z"/>'),
   picks: svg('<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.6.5.6 1.2.6 1.2h6s0-.7.6-1.2A6 6 0 0 0 12 3z"/>'),
   portfolio: svg('<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V4h6v3M3 13h18"/>'),
+  nepse: svg('<path d="M2 20L9 8l4 6 3-4 6 10z"/><path d="M9 8V3l4 2-4 2"/>'),
   jumps: svg('<path d="M3 17l6-6 4 4 8-9M15 6h6v6"/>'),
   ideas: svg('<path d="M7 3v3M7 14v4M17 5v4M17 17v4"/><rect x="4.5" y="6" width="5" height="8" rx="1"/><rect x="14.5" y="9" width="5" height="8" rx="1"/>'),
   impact: svg('<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>'),
@@ -407,11 +415,11 @@ const catColor = (id) => category(id || "") ? `var(--c-${category(id)})` : "var(
 // ---------- render
 const navItem = (id, label, n) => `<button class="nav-item ${view === id ? "active" : ""}" data-view="${esc(id)}" style="--c:${catColor(id)}"><span class="ico">${LOOK[category(id)] || ""}</span><span class="lab">${esc(label)}</span><span class="count">${n}</span></button>`;
 function renderNav() {
-  const items = [["top", "Top today"], ["picks", "Daily picks"], ["portfolio", "My portfolio"], ["jumps", "Big jumps"], ["ideas", "Buy ideas"], ["impact", "What it means"]];
+  const items = [["top", "Top today"], ["picks", "Daily picks"], ["portfolio", "My portfolio"], ["nepse", "My NEPSE shares"], ["jumps", "Big jumps"], ["ideas", "Buy ideas"], ["impact", "What it means"]];
   if (data && !data.empty) for (const e of data.editions) items.push([e.id, shortName(e.title)]);
   let html = `<div class="brand"><img src="/icon.png" alt="">Daily Brief</div><div class="brand-sub">Only what matters, past ${data?.hours ?? 24}h</div>`;
   for (const [id, label] of items) {
-    const n = id === "picks" ? picksToday().filter((p) => !p.opened && !p.vote).length || "" : id === "jumps" ? (jumps?.result?.rows || []).filter((r) => r.green).length || "" : id === "portfolio" ? folioCount() : id === "ideas" ? newIdeas().length || "" : data && !data.empty ? unread(storiesFor(id)) : "";
+    const n = id === "picks" ? picksToday().filter((p) => !p.opened && !p.vote).length || "" : id === "jumps" ? (jumps?.result?.rows || []).filter((r) => r.green).length || "" : id === "nepse" ? nepCount() : id === "portfolio" ? folioCount() : id === "ideas" ? newIdeas().length || "" : data && !data.empty ? unread(storiesFor(id)) : "";
     html += navItem(id, label, n);
   }
   html += `<div class="nav-sep"></div>`;
@@ -426,7 +434,7 @@ function renderNav() {
            ${version ? `<div class="version">Version ${esc(version)}</div>` : ""}</div>`;
   $("#nav").innerHTML = html;
   document.body.style.setProperty("--view", catColor(view));
-  document.body.classList.toggle("news", !["picks", "portfolio", "jumps", "ideas", "signals"].includes(view));
+  document.body.classList.toggle("news", !["picks", "portfolio", "nepse", "jumps", "ideas", "signals"].includes(view));
 }
 function shortName(t) { return t.replace(/\s*Brief$/i, ""); }
 
@@ -477,6 +485,7 @@ function render() {
   const titles = { top: "Top today", saved: "Saved for later", noise: "Filtered out", health: "Sources", signals: "Watchlist signals", impact: "What it means" };
   if (view === "signals") { $("#view-title").textContent = titles.signals; renderSignals(); return; }
   if (view === "portfolio") { $("#view-title").textContent = "My portfolio"; renderPortfolio(); return; }
+  if (view === "nepse") { $("#view-title").textContent = "My NEPSE shares"; renderNepse(); return; }
   if (view === "picks") { $("#view-title").textContent = "Daily picks"; renderPicks(); return; }
   if (view === "ideas") { $("#view-title").textContent = "Buy ideas"; renderIdeas(); return; }
   if (view === "jumps") { $("#view-title").textContent = "Big jumps"; renderJumps(); return; }
@@ -657,6 +666,8 @@ document.addEventListener("change", (e) => {
     api("/api/state", { action: "settings", settings: { jumps_notify: e.target.checked } }).then(() => loadJumps(false));
   } else if (e.target.id === "folio-notify") {
     api("/api/state", { action: "settings", settings: { portfolio_notify: e.target.checked } }).then(() => loadDaily(false));
+  } else if (e.target.id === "nep-notify") {
+    api("/api/state", { action: "settings", settings: { nepse_notify: e.target.checked } }).then(() => loadNepse(false));
   } else if (e.target.id === "folio-list") {
     api("/api/state", { action: "settings", settings: { portfolio_list: e.target.value } }).then(() => loadPortfolio(true));
   } else if (e.target.id === "sig-filter") { sigList = e.target.value; localStorage.setItem("sigList", sigList); render(); }
@@ -803,6 +814,152 @@ $("#pos-form").addEventListener("submit", async (e) => {
     $("#pos-dlg").close();
     loadPortfolio(false);
   } catch (err) { $("#pos-err").textContent = err.message; }
+});
+
+// ---------- my NEPSE shares: paste broker messages, the app does the rest
+const rs = (v) => { const n = Math.abs(v).toFixed(0), t = n.slice(-3); let h = n.slice(0, -3), s = ""; while (h.length > 2) { s = "," + h.slice(-2) + s; h = h.slice(0, -2); } return (v <= -0.5 ? "−" : "") + "Rs " + (h ? h + s + "," : "") + t; };
+const plusRs = (v) => (v > 0 ? "+" : "") + rs(v);
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+let nepText = "", nepSym = "", nepAmt = "", nepSaid = null, nepCheck = null, nepTab = "buys", nepAll = false, nepBin = "";
+async function loadNepse(refresh, force) {
+  try { nep = await api("/api/nepse" + (refresh ? "?refresh=1" : "")); } catch { return; }
+  const typing = document.activeElement?.matches?.("#nep-text,#nep-sym,#nep-amt");
+  if (view === "nepse" && (force || !typing)) render(); else renderNav();
+  if (nep.busy) setTimeout(() => loadNepse(false, force), 1500);
+}
+const nepCount = () => (nep?.result?.attention || []).filter((a) => a.rank <= 3).length || "";
+const NEP_LIGHT = { Good: "call-buy", Weak: "call-trim", Early: "call-trim", Fair: "call-hold", Strong: "call-buy", "Falling": "call-trim", "Weak trend": "call-trim", Steady: "call-hold", "Newly listed": "call-hold" };
+const nepChip = (v, tail) => v ? `<span class="chip ${NEP_LIGHT[v] || "call-hold"}">${esc(v)}${tail || ""}</span>` : "";
+const scoreChip = (s) => s ? `<span class="chip ${/^Right/.test(s) ? "good" : /^(Wrong|Sold)/.test(s) ? "bad" : ""}">${esc(s)}</span>` : "";
+const nepChecks = (list) => `<ul class="nep-checks">${list.map((c) => `<li><span class="mark ${c.ok === true ? "up" : c.ok === false ? "down" : ""}">${c.ok === true ? "Plus" : c.ok === false ? "Minus" : "Info"}</span><span>${esc(c.text)}</span></li>`).join("")}</ul>`;
+const qtyText = (q) => q.toLocaleString("en-IN", { maximumFractionDigits: 2 });
+
+function nepBox() {
+  const s = nepSaid, bits = [];
+  if (s) {
+    if (s.error) bits.push(`<div class="err">${esc(s.error)}</div>`);
+    else {
+      const got = [s.trades ? `${plural(s.trades, "trade")} from ${plural(s.messages, "message")}` : "", s.holdings ? plural(s.holdings, "holding") : ""].filter(Boolean).join(" and ");
+      bits.push(`<div class="${got ? "up" : ""}" style="font-weight:600">${got ? "Added " + got + "." : "Nothing new to add."}${s.again ? ` <span style="font-weight:400;color:var(--muted)">${plural(s.again, "message")} already added before, so skipped.</span>` : ""}</div>`);
+      if (s.warnings.length) bits.push(`<ul class="plain">${s.warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>`);
+      if (s.unread.length) bits.push(`<div class="note" style="margin:6px 0 0">Could not read: ${s.unread.map((u) => `“${esc(u)}”`).join(", ")}</div>`);
+    }
+  }
+  return `<div class="panel"><b>Paste your broker messages here</b>
+    <div class="note" style="margin:2px 0 8px">Any number at once, old or new, bought or sold. Pasting the same one twice is safe. You can also type what you hold, one per line, like <code>NABIL 100 @ 512.30</code>.</div>
+    <textarea id="nep-text" spellcheck="false" placeholder="BNo.10 Purchased on 2026-12-01 (NABIL 100@512.30,NTC 20@905.00) - BAmt.69624.62&#10;BNo.10 Sold on 2026-12-08 (NTC 20@931.00)">${esc(nepText)}</textarea>
+    <div class="controls" style="margin-top:8px"><button class="btn primary" id="nep-add">Add</button></div>
+    ${bits.length ? `<div style="margin-top:10px">${bits.join("")}</div>` : ""}</div>`;
+}
+function nepCheckBox() {
+  const c = nepCheck;
+  let out = "";
+  if (c?.error) out = `<div class="err" style="margin-top:10px">${esc(c.error)}</div>`;
+  else if (c) out = `<div style="margin-top:12px"><div class="tick">${esc(c.symbol)}<span class="nm">${esc(c.name)}</span><span class="px">${fmtPx(c.price)} <span class="${upDown(c.day)}">${signed(c.day)}</span></span></div>
+      <div class="chips" style="margin-top:6px">${nepChip(c.verdict, " entry")}${nepChip(c.state)}${c.sector ? `<span class="chip sec">${esc(c.sector)}</span>` : ""}</div>${nepChecks(c.checks)}
+      ${c.notices.length ? `<ul class="sig-news">${c.notices.map(nepNotice).join("")}</ul>` : ""}</div>`;
+  return `<h2>Before you buy</h2><div class="panel"><form id="nep-check" class="controls"><input id="nep-sym" class="btn" style="width:130px" placeholder="Symbol" value="${esc(nepSym)}" aria-label="Symbol"><input id="nep-amt" class="btn" style="width:170px" placeholder="Amount (optional)" value="${esc(nepAmt)}" aria-label="Amount in rupees"><button class="btn primary">Check</button></form>${out}</div>`;
+}
+const nepNotice = (n) => `<li><span class="chip multi">Notice</span>${n.link ? `<a href="${esc(safeUrl(n.link))}" data-ext="1">${esc(n.title)}</a>` : esc(n.title)}<span class="src" style="color:var(--faint);white-space:nowrap">${esc(shortDay(n.date))}</span></li>`;
+function nepCard(r) {
+  if (r.error) return `<div class="card"><b>${esc(r.symbol)}</b> <span class="sig-meta">${qtyText(r.qty)} shares. ${esc(r.error)}</span></div>`;
+  let chips = nepChip(r.state);
+  if (r.gain_pct != null) chips += `<span class="chip ${r.gain_pct >= 0 ? "good" : "bad"}">${signed(r.gain_pct)} after fees</span>`;
+  chips += `<span class="chip">${r.weight < 1 ? "Under 1" : r.weight.toFixed(0)}% of your NEPSE money</span>`;
+  if (r.coming) chips += `<span class="chip multi">Book close ${esc(shortDay(r.coming.close))}</span>`;
+  const facts = [["You hold", `${qtyText(r.qty)} worth ${rs(r.value)}`]];
+  if (r.avg != null) facts.push(["Average cost", fmtPx(r.avg)], ["Break-even price", fmtPx(r.breakeven)], ["Gain if sold now", `<span class="${upDown(r.gain)}">${plusRs(r.gain)}</span>`]);
+  const s = r.short, lines = [];
+  if (r.results) lines.push(esc(r.results.text));
+  if (r.coming) lines.push(`Book closes on ${esc(shortDay(r.coming.close))} for ${esc(r.coming.text)}.`);
+  if (r.bonus.length) lines.push(`Your quantity includes ${r.bonus.map((b) => `${qtyText(b.qty)} bonus shares (${b.pct}%, ${esc(shortDay(b.date))})`).join(" and ")}, added by the app.`);
+  if (r.stale) lines.push(`No trading since ${esc(shortDay(r.asof))}.`);
+  const news = r.notices.map(nepNotice).join("") + r.news.map((n) => `<li>${n.tone ? `<span class="chip ${n.tone}">${n.tone}</span>` : `<span class="chip">News</span>`}<a href="${esc(safeUrl(n.link))}" data-ext="1">${esc(n.title)}</a><span class="src" style="color:var(--faint);white-space:nowrap">${esc(n.source)} · ${ago(n.published)}</span></li>`).join("");
+  return `<article class="card"><div class="chips">${chips}</div>
+    <div class="tick">${esc(r.symbol)}<span class="nm">${esc(r.name)}</span><span class="px">${fmtPx(r.price)} <span class="${upDown(r.day)}">${r.day > 0 ? "▲" : r.day < 0 ? "▼" : ""} ${Math.abs(r.day).toFixed(2)}%</span></span></div>
+    <div class="facts" style="margin-top:8px">${facts.map(([n, v]) => `<div><div class="n">${n}</div><div class="v">${v}</div></div>`).join("")}</div>
+    ${lines.length ? `<ul class="plain">${lines.map((l) => `<li>${l}</li>`).join("")}</ul>` : ""}
+    ${s.checks.length ? whyList("n-" + r.symbol, `Trend for days to weeks: ${esc(s.view)}. Show the checks`, checksHtml(s.checks)) : ""}
+    ${news ? `<ul class="sig-news">${news}</ul>` : ""}</article>`;
+}
+function nepTrade(t, sold) {
+  const r = t.result, since = r ? `<span class="chip ${sold ? (r.change < 0 ? "good" : "bad") : (r.change >= 0 ? "good" : "bad")}">${signed(r.change)} since${r.market != null ? `, NEPSE ${signed(r.market)}` : ""}</span>` : "";
+  return `<article class="card"><div class="tick">${esc(t.symbol)}<span class="nm">${sold ? "Sold" : "Bought"} ${qtyText(t.qty)} at ${fmtPx(t.price)} on ${esc(shortDay(t.date))} ${t.date.slice(0, 4)}</span></div>
+    <div class="chips" style="margin-top:6px">${nepChip(t.verdict, sold ? " exit" : " entry")}${scoreChip(t.score)}${since}</div>${nepChecks(t.checks)}</article>`;
+}
+function nepHabits(h) {
+  const facts = [["Buys", h.buys], ["Sales", h.sales], ["Fees paid", rs(h.fees)]];
+  if (h.known) facts.push(["Profit on sales", `<span class="${upDown(h.gain)}">${plusRs(h.gain)}</span>`], ["Tax on those", rs(h.tax)], ["Sales with a profit", `${h.wins} of ${h.known}`]);
+  const rows = h.entries.filter((e) => e.count).map((e) => `<li>${esc(e.verdict)} entries: ${e.count}${e.beat != null ? `, on average ${signed(e.beat)} against NEPSE (${e.ripe} old enough to count)` : ""}</li>`).join("");
+  return `<h2>What your trades show</h2><div class="panel"><div class="facts">${facts.map(([n, v]) => `<div><div class="n">${n}</div><div class="v">${v}</div></div>`).join("")}</div>
+    ${rows || h.notes.length ? `<ul class="plain">${rows}${h.notes.map((n) => `<li><b>${esc(n)}</b></li>`).join("")}</ul>` : ""}
+    ${h.known < h.sales ? `<div class="note" style="margin:8px 0 0">The profit covers the ${h.known} of ${h.sales} sales where the app knows what you paid.</div>` : ""}</div>`;
+}
+function nepLog() {
+  const bin = (id) => `<button class="act" data-nep-del="${esc(id)}">${nepBin === id ? "Really delete?" : "Delete"}</button>`;
+  const rows = nep.held.map((h) => `<div class="more-item"><span style="flex:1"><b>Typed holding</b> ${esc(h.symbol)} ${qtyText(h.qty)}${h.cost ? ` at ${fmtPx(h.cost)}` : ""}, counted from ${esc(shortDay(h.date))}</span>${bin(h.id)}</div>`)
+    .concat(nep.log.map((m) => `<div class="more-item"><span style="flex:1"><b>${m.side === "sell" ? "Sold" : "Bought"} ${esc(shortDay(m.date))} ${m.date.slice(0, 4)}</b> ${m.legs.map((g) => `${esc(g.symbol)} ${qtyText(g.qty)}@${g.price}`).join(", ")}${m.bill ? ` · bill ${rs(m.bill)}` : ""}</span>${bin(m.id)}</div>`));
+  return rows.length ? whyList("nep-log", `Everything you added (${rows.length})`, `<div class="more-list" style="margin-top:8px;color:var(--ink)">${rows.join("")}</div>`) : "";
+}
+function renderNepse() {
+  if (!nep) { $("#content").innerHTML = `<div class="banner">Opening your NEPSE shares…</div>`; loadNepse(false, true); return; }
+  const res = nep.result, busy = nep.busy;
+  $("#meta-line").textContent = res ? [`${res.session ? "Prices of " + shortDay(res.session) : ""}`, `checked ${ago(res.ran_at)}`].filter(Boolean).join(" · ") : "Nepal Stock Exchange";
+  let html = nepBox();
+  if (nep.error && !busy) html += `<div class="err" style="margin-bottom:12px">The last check didn't finish: ${esc(nep.error)}. It tries again every 15 minutes.</div>`;
+  if (nep.used && !res) html += `<div class="banner">Fetching NEPSE prices for your shares…</div>`;
+  if (res) {
+    const t = res.total;
+    html += `<div class="panel"><div class="sig-head"><div>${t.count ? `<div class="big">${rs(t.value)}</div><div>${t.day != null ? `<span class="${upDown(t.day)}">${plusRs(t.day_money)} (${signed(t.day)})</span> on the day` : ""}${t.gain != null ? ` · <span class="${upDown(t.gain)}">${plusRs(t.gain)} (${signed(t.gain_pct)})</span> after all fees if you sold now${t.costed < t.count ? ` (${t.costed} of ${t.count} have a cost)` : ""}` : ""}</div>` : `<b>No shares held</b>`}
+      ${t.sectors.length ? `<div class="note" style="margin:6px 0 0">${t.sectors.slice(0, 5).map(([n, v]) => `${esc(n)} ${v < 1 ? "under 1" : v.toFixed(0)}%`).join(" · ")}</div>` : ""}
+      ${res.market ? `<div class="note" style="margin:2px 0 0">${esc(res.market)}</div>` : ""}</div><div class="controls"><button class="btn" id="nep-refresh" ${busy ? "disabled" : ""}>${busy ? "Checking…" : "Check now"}</button></div></div>
+      <label class="toggle" style="margin-top:8px"><input type="checkbox" id="nep-notify" ${nep.notify === false ? "" : "checked"}> Windows notification once a day, after NEPSE closes</label></div>`;
+    const item = (a) => `<li><b class="${a.tone === "good" ? "up" : a.tone === "bad" ? "down" : ""}">${esc(a.symbol)}</b> ${a.link ? `<a href="${esc(safeUrl(a.link))}" data-ext="1">${esc(a.text)}</a>` : esc(a.text)}</li>`;
+    const top = res.attention.slice(0, 5), more = res.attention.slice(5);
+    html += `<h2>What needs a look</h2><div class="panel">${top.length ? `<ul class="top3">${top.map(item).join("")}</ul>` : "Nothing on your shares needs a look today."}${more.length ? whyList("nep-more", `${more.length} more`, `<ul class="top3" style="margin-top:8px;color:var(--ink)">${more.map(item).join("")}</ul>`) : ""}</div>`;
+    html += nepCheckBox();
+    const list = nepTab === "buys" ? res.buys : res.sales, shown = nepAll ? list : list.slice(0, 6);
+    html += `<h2>Right or not</h2><div class="tabs" style="margin-bottom:10px"><button class="btn ${nepTab === "buys" ? "on" : ""}" data-nep-tab="buys">Buys (${res.buys.length})</button><button class="btn ${nepTab === "sales" ? "on" : ""}" data-nep-tab="sales">Sales (${res.sales.length})</button></div>
+      <p class="note">Two separate answers. The <b>entry or exit</b> is judged on what could be known the evening before. <b>Right or wrong so far</b> looks at the price since, once 10 trading days have passed. Results after bonus and right shares.</p>`;
+    html += shown.map((x) => nepTrade(x, nepTab === "sales")).join("") || `<div class="note">None yet.</div>`;
+    if (list.length > shown.length) html += `<button class="btn" id="nep-all">Show all ${list.length}</button>`;
+    html += nepHabits(res.habits);
+    if (res.rows.length) html += `<h2>Your shares</h2>` + res.rows.map(nepCard).join("");
+  }
+  if (!res) html += nepCheckBox();
+  html += nepLog();
+  html += `<p class="note" style="margin-top:16px"><b>How far to trust this.</b> About 60 well-known chart rules and a machine-learning model were tested on about 270 NEPSE shares, every trading day from June 2018 to December 2026. Most showed nothing dependable, including MACD, Supertrend and RSI, so they are left out. One finding held up in every period: a share falling on its own, while NEPSE was not, did about 3% worse than others over the next 3 months. Strong shares (above their 200-day average, near their one-year high) gained the most, but much of that was the whole market rising. These are averages: any single share can do the opposite, and buying and selling once costs about 1%. When so many rules are tested, some look good by luck.</p>
+    <p class="note">Your trades stay on this PC (in %APPDATA%\\DailyBrief). Your client code and bank details in the messages are not saved. The app never logs in to TMS or MeroShare. Fees and tax are estimates for ordinary shares, except where your message gives the bill. Prices, notices, results and dividends come from two free projects on GitHub (<a href="https://github.com/Shubhamnpk/yonepse" data-ext="1">yonepse</a> and <a href="https://github.com/binayabaral/nepal-market-data" data-ext="1">nepal-market-data</a>) and can be late or wrong. Not investment advice, and nothing here places trades.</p>`;
+  $("#content").innerHTML = html;
+}
+document.addEventListener("input", (e) => { if (e.target.id === "nep-text") nepText = e.target.value; else if (e.target.id === "nep-sym") nepSym = e.target.value; else if (e.target.id === "nep-amt") nepAmt = e.target.value; });
+document.addEventListener("submit", async (e) => {
+  if (e.target.id !== "nep-check") return;
+  e.preventDefault();
+  document.activeElement?.blur();
+  try { nepCheck = await api("/api/nepse/check", { symbol: nepSym, amount: nepAmt }); } catch (err) { nepCheck = { error: err.message }; }
+  render();
+});
+document.addEventListener("click", async (e) => {
+  const t = e.target.closest("#nep-add,#nep-refresh,#nep-all,[data-nep-tab],[data-nep-del]");
+  if (!t) return;
+  if (t.id === "nep-refresh") loadNepse(true, true);
+  else if (t.id === "nep-all") { nepAll = true; render(); }
+  else if (t.dataset.nepTab) { nepTab = t.dataset.nepTab; nepAll = false; render(); }
+  else if (t.dataset.nepDel) {
+    if (nepBin !== t.dataset.nepDel) { nepBin = t.dataset.nepDel; render(); return; }
+    nepBin = "";
+    try { await api("/api/nepse/remove", { id: t.dataset.nepDel }); } catch (err) { nepSaid = { error: err.message }; }
+    loadNepse(false, true);
+  } else {
+    if (!nepText.trim()) return;
+    t.disabled = true; t.textContent = "Adding…";
+    try {
+      nepSaid = await api("/api/nepse/add", { text: nepText });
+      if (nepSaid.messages || nepSaid.holdings || nepSaid.again) nepText = "";
+    } catch (err) { nepSaid = { error: err.message }; }
+    loadNepse(false, true);
+  }
 });
 
 // ---------- big jumps: any US stock up 25%+ today on a green candle
@@ -1275,6 +1432,7 @@ $("#set-reset").onclick = async () => { await api("/api/state", { action: "reset
   loadMarkets();
   loadSignals();
   loadPortfolio(false);
+  loadNepse(false);
   loadJumps(false);
   loadPicks();
   loadIdeas();
@@ -1282,6 +1440,7 @@ $("#set-reset").onclick = async () => { await api("/api/state", { action: "reset
   setInterval(() => { if (!picks?.busy) loadPicks(); }, 5 * 60000);   // a new day brings new picks
   setInterval(() => { if (!jumps?.busy) loadJumps(false); }, 5 * 60000);
   setInterval(() => { if (!folio?.busy) loadPortfolio(false); }, 10 * 60000);
+  setInterval(() => { if (!nep?.busy) loadNepse(false); }, 5 * 60000);
   setInterval(() => { if (!daily?.busy) loadDaily(false); }, 60000);   // the analysis runs by itself after the close
   setInterval(() => { if (!sig?.busy) loadSignals(); }, 5 * 60000);   // pick up the automatic scans
   api("/api/ai/status").then((r) => { ai = r; if (view === "top") render(); }).catch(() => {});

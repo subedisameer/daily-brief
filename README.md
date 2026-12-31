@@ -43,6 +43,7 @@ There is no AI rewriting the news. Every headline and excerpt is the publisher's
 | **Desktop widget** | A small window in the corner of your screen with the top headlines and live prices. It can start when you sign in to Windows. |
 | **Daily picks** | Eight new projects, tools, sites, AI models and videos chosen for you every day, each with the reason it was picked. Vote *Useful* or *Not for me* and the next days follow your taste. Every past day is kept, and nothing is recommended twice. |
 | **My portfolio** | After every US market close, a short-term and a long-term view of each stock, fund and coin you own, the top 3 things to look at, the risks of the whole mix and what is coming up in the next two weeks, with one Windows notification a day. Plus only the news that matters: earnings, filings, analyst and management changes, deals, legal news and big moves. |
+| **My NEPSE shares** | For the Nepal Stock Exchange: paste the "Purchased on" and "Sold on" messages your broker sends you, any number at once. The app works out your average cost, fees, tax and profit, tells you for every trade whether it was a good or a weak moment and how it turned out, and follows prices, results, dividends, company notices and news of what you hold. You can also check a share before you buy it. No AI, account or login. |
 | **Big jumps** | Every stock on Nasdaq, NYSE or NYSE American that is up 25% or more today on a green candle, with the headlines that explain the move. A Windows notification pops up for each new one, and a Telegram message if you set that up. |
 | **Buy ideas** | The strongest stock of each of your watchlists, with a six-month chart, any chart formation from the last three sessions highlighted in color, and the price below which the idea is wrong. |
 | **Watchlist signals** | Paste or import your watchlists and get EMA trend and timing signals, the latest headlines and upcoming earnings for every ticker, sorted into *turning up*, *turning down*, *wait for earnings* and *watch*. It scans itself after every US market close and can send the result to your own Telegram bot. Free: no account, API key or AI. |
@@ -142,6 +143,28 @@ analyses every holding on that day's closing prices and shows one Windows notifi
 Tested on 99 well-known US stocks from 2018 to 2026, the trend light showed risk, not direction: a month later, stocks
 marked *Down* had done as well as those marked *Up*, but with deeper falls on the way. The same held for the exit signal
 on 2x and 3x funds. These are research opinions, not orders, and nothing here places trades.
+
+**My NEPSE shares.** Copy the messages from your phone or mail and paste them into the box, old and new together. The
+same message twice is counted once. You can also type what you hold, like `NABIL 100 @ 512.30`, or a trade, like
+`sold NTC 20 @ 931 on 2026-12-08`. If you sold something the app never saw you buy, it says so and leaves that profit out.
+
+- **Money:** average cost with all fees (what MeroShare calls WACC), break-even price, gain after selling costs, and
+  profit and capital gains tax on sales. When the message gives the bill amount, the cost matches it to the paisa.
+  Bonus shares are added on the day the exchange adjusts the price. Right shares are up to you, so the app only tells you.
+- **Right or not:** two separate answers. The *entry* or *exit* is judged only on what could be known the evening before.
+  *Right so far* or *Wrong so far* looks at the price since, once 10 trading days have passed.
+- **What needs a look:** EDIS and payment reminders after a trade, book closes, big moves, shares falling on their own,
+  new notices and positions that have grown too big. One Windows notification a day, after the 3 PM close.
+
+About 60 chart rules and a machine-learning model were tested on about 270 NEPSE shares from June 2018 to December 2026.
+Most showed nothing dependable, including MACD, Supertrend and RSI, and are not used. The one result that held up in every
+period: a share falling while the NEPSE index was not did about 3% worse than others over the next three months. The start of
+`nepse.py` has the details. Any single share can do the opposite, and buying and selling once costs about 1%.
+
+Your trades stay in `%APPDATA%\DailyBrief\nepse.json`; the client code and bank account in the messages are not saved. Prices and company
+data come from two free MIT-licensed projects, [yonepse](https://github.com/Shubhamnpk/yonepse) and
+[nepal-market-data](https://github.com/binayabaral/nepal-market-data), and can be late or wrong. This is not investment
+advice, and the app never logs in to TMS or MeroShare.
 
 **Buy ideas.** Made from the same prices as the watchlist scan, after every US close. Only company shares count: funds,
 indexes and crypto are left out, and so is your *Portfolio* list as a sector. A stock is ranked by its gain over the 12 months

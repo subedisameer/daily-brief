@@ -74,6 +74,23 @@ jobs:
           if ((Snapshot) -ne $before) { throw "The proxy settings changed" }
           "Proxy settings unchanged."
 
+      - name: Paste made-up NEPSE messages into the installed app
+        shell: pwsh
+        run: |
+          $head = @{ "X-Daily-Brief" = "1" }
+          $app = Start-Process "$env:LOCALAPPDATA\Programs\DailyBrief\DailyBrief.exe" -ArgumentList "--port", "8799", "--data", "$env:RUNNER_TEMP\nepse" -PassThru
+          Start-Sleep 12
+          $text = "BNo.10 Purchased on 2026-12-01 123 (NABIL 100@512.30,NTC 20@905.00) - BAmt.69624.62(Please transfer Amount)`nBNo.10 Sold on 2026-12-08 123 (NTC 20@931.00)Please transfer shares"
+          $added = Invoke-RestMethod http://127.0.0.1:8799/api/nepse/add -Method Post -Headers $head -Body (@{ text = $text } | ConvertTo-Json)
+          $again = Invoke-RestMethod http://127.0.0.1:8799/api/nepse/add -Method Post -Headers $head -Body (@{ text = $text } | ConvertTo-Json)
+          foreach ($i in 1..20) { Start-Sleep 2; $n = Invoke-RestMethod http://127.0.0.1:8799/api/nepse; if (-not $n.busy -and $n.result) { break } }
+          $row = @($n.result.rows)[0]
+          $check = Invoke-RestMethod http://127.0.0.1:8799/api/nepse/check -Method Post -Headers $head -Body '{"symbol":"NABIL","amount":"50,000"}'
+          "Added $($added.trades) trades, again $($again.trades). Holding $($row.symbol) $($row.qty) at $($row.avg), price $($row.price) of $($row.asof), $($row.state). Buys judged: $(@($n.result.buys).Count). Check: $($check.verdict). Error: '$($n.error)'"
+          Invoke-RestMethod http://127.0.0.1:8799/api/quit -Method Post -Headers $head -Body "{}" | Out-Null
+          if ($added.trades -ne 3 -or $again.trades -ne 0 -or $row.symbol -ne "NABIL" -or $row.qty -ne 100 -or -not $row.price -or -not $check.verdict) { throw "The NEPSE page did not work" }
+          if (-not $app.WaitForExit(20000)) { throw "The app did not stop" }
+
       - name: Update from version 1.0.0 while its widget is open
         shell: pwsh
         run: |

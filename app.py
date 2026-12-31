@@ -16,6 +16,8 @@ ranked so that the stories that matter to you come first:
   * Buy ideas: the strongest stock of each watchlist, with chart formations as timing hints (buy_ideas.py).
   * My portfolio: the news that matters for your holdings, and after each US close a short-term and a
     long-term view of each one with the risks of the whole mix (portfolio_daily.py).
+  * My NEPSE shares: paste your Nepali broker's buy and sell messages; the app works out average cost, fees, tax
+    and profit, judges each trade by rules tested on NEPSE's history and follows each company (nepse.py).
   * Daily picks: new projects, tools, sites, AI models and videos chosen for you every day,
     with your full history (recommend.py).
   * What it means: market-moving events (a rate hike, an oil shock, new tariffs...) get a
@@ -57,6 +59,7 @@ sys.path.insert(0, str(HERE))
 from daily_brief import Item, fetch_feed  # noqa: E402
 import ai  # noqa: E402
 import buy_ideas  # noqa: E402
+import nepse  # noqa: E402
 import portfolio_daily  # noqa: E402
 import recommend  # noqa: E402
 import signals  # noqa: E402
@@ -158,7 +161,7 @@ class Store:
                 new = body.get("settings") or {}
                 allowed = {"interests", "muted", "refresh_minutes", "hours", "ai_model", "groq_model", "markets", "signals_time",
                            "signals_telegram_token", "signals_telegram_chat", "signals_telegram_on", "portfolio_list",
-                           "jumps_min_pct", "jumps_min_price", "jumps_min_volume", "jumps_notify", "portfolio_notify"}
+                           "jumps_min_pct", "jumps_min_price", "jumps_min_volume", "jumps_notify", "portfolio_notify", "nepse_notify"}
                 s["settings"].update({k: v for k, v in new.items() if k in allowed})
                 for k in EARLIER_DEFAULTS:
                     if k in s["settings"] and s["settings"][k] == self.defaults.get(k):
@@ -410,12 +413,15 @@ def price_and_change(res: dict) -> tuple[float, float | None]:
     closes = ((res.get("indicators") or {}).get("quote") or [{}])[0].get("close") or []
     known = [c for c in closes if c is not None]
     price = meta.get("regularMarketPrice") or known[-1]
-    if isinstance(meta.get("regularMarketChangePercent"), (int, float)):
-        return price, meta["regularMarketChangePercent"]
     stamps = res.get("timestamp") or []
     trading = closes and closes[-1] is None and stamps and (meta.get("regularMarketTime") or 0) >= stamps[-1]
     before = known if trading else known[:-1]
-    return price, (price / before[-1] - 1) * 100 if before and before[-1] else None
+    own = (price / before[-1] - 1) * 100 if before and before[-1] else None
+    told = meta.get("regularMarketChangePercent")
+    # Yahoo's own figure is best, but now and then it is nonsense (-50% for the 10-year yield on a quiet day)
+    if isinstance(told, (int, float)) and (own is None or abs(told - own) < 5):
+        return price, told
+    return price, own
 
 
 def fetch_markets(symbols: list[dict]) -> list[dict]:
@@ -542,6 +548,14 @@ def daily_portfolio(daily: "portfolio_daily.DailyPortfolio", sig: "signals.Signa
     daily.run(tickers, after=portfolio_alert(store), news=news)
 
 
+def nepse_alert(store: Store):
+    """One Windows notification per NEPSE trading day, after the close."""
+    def alert(res: dict) -> None:
+        if store.settings().get("nepse_notify", True) is not False:
+            signals.notify_windows(*nepse.notification(res))
+    return alert
+
+
 def pick_today(rec: "recommend.Recommender", brief: Brief, store: Store, more: bool = False) -> None:
     """Chooses the daily picks from your interests, saved stories, votes and the topics in today's news."""
     counts: dict[str, int] = {}
@@ -554,7 +568,7 @@ def pick_today(rec: "recommend.Recommender", brief: Brief, store: Store, more: b
 
 def make_handler(brief: Brief, store: Store, port: int, on_quit, on_show=None, sig: "signals.SignalStore | None" = None,
                  rec: "recommend.Recommender | None" = None, daily: "portfolio_daily.DailyPortfolio | None" = None,
-                 ideas: "buy_ideas.BuyIdeas | None" = None):
+                 ideas: "buy_ideas.BuyIdeas | None" = None, desk: "nepse.NepseDesk | None" = None):
     ui = HERE / "app_ui.html"
     widget = HERE / "widget.html"
     allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
@@ -645,6 +659,12 @@ def make_handler(brief: Brief, store: Store, port: int, on_quit, on_show=None, s
                 daily_portfolio(daily, sig, store, force=bool(q.get("refresh")))
                 name = sig.portfolio_list(str(s.get("portfolio_list") or ""))
                 self._send(200, {**daily.view(sig.lists.get(name, [])), "notify": s.get("portfolio_notify", True) is not False})
+            elif url.path == "/api/nepse" and desk is not None:
+                if q.get("refresh") and desk.used:
+                    desk.run(after=nepse_alert(store), fresh=True)
+                elif desk.due():
+                    desk.run(after=nepse_alert(store))
+                self._send(200, {**desk.view(), "notify": store.settings().get("nepse_notify", True) is not False})
             elif url.path == "/api/ai/status":
                 self._send(200, ai.status(store.settings()))
             else:
@@ -705,6 +725,19 @@ def make_handler(brief: Brief, store: Store, port: int, on_quit, on_show=None, s
                         sig.save_lists({**sig.lists, name: have + [t for t in found if t not in have]})
                         sig.run_portfolio(name)
                     self._send(200, {"ok": True})
+                elif path == "/api/nepse/add" and desk is not None:
+                    text = str(body.get("text", ""))
+                    if len(text) > 1_000_000:
+                        raise ValueError("That is too much text at once. Paste it in parts.")
+                    got = desk.add(text)
+                    desk.run(after=nepse_alert(store))
+                    self._send(200, got)
+                elif path == "/api/nepse/remove" and desk is not None:
+                    desk.remove(str(body.get("id", "")))
+                    desk.run(after=nepse_alert(store))
+                    self._send(200, {"ok": True})
+                elif path == "/api/nepse/check" and desk is not None:
+                    self._send(200, desk.check(str(body.get("symbol", "")), nepse.typed_amount(body.get("amount"))))
                 elif path == "/api/signals/scan" and sig is not None:
                     if not sig.lists:
                         raise ValueError("Add a watchlist first.")
@@ -872,8 +905,9 @@ def main(argv: list[str] | None = None) -> int:
     rec = recommend.Recommender(folder)
     daily = portfolio_daily.DailyPortfolio(folder)
     ideas = buy_ideas.BuyIdeas(folder)
+    desk = nepse.NepseDesk(folder)
     sig.each = ideas.collect
-    server.RequestHandlerClass = make_handler(brief, store, port, quit_app, show, sig, rec, daily, ideas)
+    server.RequestHandlerClass = make_handler(brief, store, port, quit_app, show, sig, rec, daily, ideas, desk)
 
     # Fetch now if the cache is missing or old, then again every refresh_minutes.
     def scheduler():
@@ -903,8 +937,12 @@ def main(argv: list[str] | None = None) -> int:
             if rec.due():
                 pick_today(rec, brief, store)
 
+        def nepal_shares():
+            if desk.due():
+                desk.run(after=nepse_alert(store))
+
         while not stop.is_set():
-            for job in (news, scan, holdings, portfolio_analysis, big_jumps, picks):
+            for job in (nepal_shares, news, scan, holdings, portfolio_analysis, big_jumps, picks):
                 try:
                     job()
                 except Exception as exc:  # one failing job must not stop the others, or tomorrow's updates
